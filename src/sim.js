@@ -12,6 +12,8 @@ export const PR = 3.6;              // person radius
 const SEP = 8, SEP2 = SEP * SEP, CONTACT2 = 9.5 * 9.5;
 const CELL = 16, GW = Math.ceil(MAP / CELL);
 const TR = 128;                     // leader trail ring size
+export const NTEAMS = 4;
+const TEAM_NAMES = ['Comets', 'Owls', 'Foxes'];
 const PLAZA_BLOCKS = [2 * NB + 2, 2 * NB + 7, 7 * NB + 2, 7 * NB + 7];
 const DG = 20, DCELL = MAP / DG;    // neutral density grid for bots
 
@@ -80,9 +82,10 @@ export function createWorld(opts = {}) {
   // the open fair favours a hunting player (nowhere to hide), so festival bots are sharper
   const cfg = map0 === 'festival' && diff !== 'hard' ? { ...DIFFS[diff], skill: Math.min(1, DIFFS[diff].skill + 0.15), react: DIFFS[diff].react * 0.75 } : DIFFS[diff];
   const map = opts.map === 'festival' ? 'festival' : 'city';
+  const mode = opts.mode === 'teams' ? 'teams' : 'ffa';
   const blocks = map === 'festival' ? genFestival(rng) : genCity(rng);
   const w = {
-    seed, rng, diff, cfg, map, t: 0, over: false, blocks,
+    seed, rng, diff, cfg, map, mode, t: 0, over: false, blocks,
     n: 0, x: new Float32Array(CAP), y: new Float32Array(CAP), vx: new Float32Array(CAP), vy: new Float32Array(CAP),
     team: new Int16Array(CAP), tseq: new Int32Array(CAP), cool: new Float32Array(CAP),
     cellStart: new Int32Array(GW * GW + 1), cellItems: new Int32Array(CAP), cellOf: new Int32Array(CAP),
@@ -96,13 +99,34 @@ export function createWorld(opts = {}) {
   const p = makeLeader(w, 0, opts.name || 'You', opts.playerColor || '#ff5a5f', true);
   p.auto = !!opts.autoPlayer; p.hat = opts.hat || 'none'; p.trailFx = opts.trail || 'none';
   w.leaders.push(p);
-  const nBots = cfg.bots + (map === 'festival' && diff !== 'hard' ? 5 : 0); // the open fair is easier to farm, so it gets a few more rivals
-  for (let i = 0; i < nBots; i++) {
-    // spread hues, skip a band around the player colour
-    let hue = (pHue + 30 + (i * 300 / nBots) + rng() * 6) % 360;
-    const light = 52 + ((i * 7) % 3) * 8;
-    w.leaders.push(makeLeader(w, i + 1, names[i % names.length], `hsl(${hue.toFixed(0)} 75% ${light}%)`, false));
+  let nBots = cfg.bots + (map === 'festival' && diff !== 'hard' ? 5 : 0); // the open fair is easier to farm, so it gets a few more rivals
+  if (mode === 'teams') {
+    // four teams of equal size; your team takes your colour, the others sit a quarter-turn apart
+    const per = Math.round((nBots + 1) / NTEAMS); nBots = per * NTEAMS - 1;
+    w.teams = [];
+    for (let k = 0; k < NTEAMS; k++) {
+      const hue = (pHue + k * 90) % 360;
+      w.teams.push({ id: k, name: k === 0 ? 'Your team' : TEAM_NAMES[k - 1], hue, color: k === 0 ? p.color : `hsl(${hue} 78% 56%)`, count: 0 });
+    }
+    for (let i = 0; i < nBots; i++) {
+      const side = (i + 1) % NTEAMS, rank = ((i + 1) / NTEAMS) | 0, hue = w.teams[side].hue;
+      const light = [56, 44, 68, 50, 62, 40, 72, 47, 65][rank % 9], sat = 62 + (rank % 3) * 10;
+      const L = makeLeader(w, i + 1, names[i % names.length], `hsl(${hue} ${sat}% ${light}%)`, false); L.side = side;
+      w.leaders.push(L);
+    }
+  } else {
+    for (let i = 0; i < nBots; i++) {
+      // spread hues, skip a band around the player colour
+      let hue = (pHue + 30 + (i * 300 / nBots) + rng() * 6) % 360;
+      const light = 52 + ((i * 7) % 3) * 8;
+      w.leaders.push(makeLeader(w, i + 1, names[i % names.length], `hsl(${hue.toFixed(0)} 75% ${light}%)`, false));
+    }
   }
+  // side = team index in Teams, own id in free-for-all: crowds on the same side never tug or absorb
+  w.side = new Int16Array(w.leaders.length);
+  for (const L of w.leaders) { if (mode !== 'teams') L.side = L.id; w.side[L.id] = L.side; }
+  w.nSides = mode === 'teams' ? NTEAMS : w.leaders.length;
+  w._sideCounts = new Int32Array(w.nSides);
   w.contact = new Int16Array(w.leaders.length).fill(-1);
   w.contactN = new Int16Array(w.leaders.length);
   for (const pl of w.plazas) pl.counts = new Int16Array(w.leaders.length);
@@ -113,7 +137,7 @@ export function createWorld(opts = {}) {
 
 function makeLeader(w, id, name, color, isPlayer) {
   const r = w.rng, sk = w.cfg.skill;
-  return { id, name, color, isPlayer, x: 0, y: 0, vx: 0, vy: 0, alive: true, count: 0, rad: 6, chantT: 0, chantCd: 0,
+  return { id, name, color, isPlayer, side: 0, x: 0, y: 0, vx: 0, vy: 0, alive: true, count: 0, rad: 6, chantT: 0, chantCd: 0,
     grace: 3, trail: new Float32Array(TR * 2), tseq: 0, ltx: 0, lty: 0, respawn: 0, face: 0,
     ai: { t: r() * 0.3, tx: 0, ty: 0, mode: 'gather', skill: Math.max(0.15, sk - r() * 0.3), brave: 0.8 + r() * 0.5, side: r() < 0.5 ? 1 : -1, plaza: -1, ti: -1 },
     stats: newStats() };
@@ -175,6 +199,15 @@ export function standings(w) {
     .sort((a, b) => b.count - a.count || (a.isPlayer ? -1 : 1));
 }
 
+// Teams: totals per team, biggest first. Your team is side 0.
+export function teamStandings(w) {
+  if (w.mode !== 'teams') return null;
+  const out = w.teams.map(T => ({ side: T.id, name: T.name, color: T.color, count: 0, isMine: T.id === 0 }));
+  for (const L of w.leaders) if (L.alive) out[L.side].count += L.count;
+  return out.sort((a, b) => b.count - a.count || (a.isMine ? -1 : 1));
+}
+export const allied = (w, a, b) => w.side[a] === w.side[b];
+
 // ---------------- main step ----------------
 export function step(w, dt, input) {
   if (w.over) return;
@@ -187,6 +220,7 @@ export function step(w, dt, input) {
   for (let i = 0; i < w.n; i++) { const t = w.team[i]; if (t >= 0) L0[t].count++; else neutrals++; }
   w.neutrals = neutrals;
   for (const L of L0) { L.rad = 6 + Math.sqrt(L.count) * 4.3; if (L.alive && L.count > L.stats.peak) L.stats.peak = L.count; }
+  if (w.mode === 'teams') teamPressure(w);
 
   if ((w.densT -= dt) <= 0) { w.densT = 0.5; computeDensity(w); }
 
@@ -274,7 +308,7 @@ export function step(w, dt, input) {
   const effs = w._effs || (w._effs = new Float32Array(L0.length));
   for (const L of L0) effs[L.id] = eff(L);
   w.contact.fill(-1); w.contactN.fill(0);
-  const rng = w.rng;
+  const rng = w.rng, side = w.side;
   const pair = (i, j) => {
     const dx = x[j] - x[i], dy = y[j] - y[i], d2 = dx * dx + dy * dy;
     if (d2 >= CONTACT2) return;
@@ -287,6 +321,7 @@ export function step(w, dt, input) {
     if (ti === tj) return;
     if (ti < 0) { if (L0[tj].alive) recruit(w, i, tj); return; }
     if (tj < 0) { if (L0[ti].alive) recruit(w, j, ti); return; }
+    if (side[ti] === side[tj]) return; // teammates
     // tug of war
     const a = effs[ti], b = effs[tj];
     w.contact[ti] = tj; w.contact[tj] = ti; w.contactN[ti]++; w.contactN[tj]++;
@@ -341,7 +376,7 @@ export function step(w, dt, input) {
         if (t === L.id) continue;
         if ((x[i] - L.x) ** 2 + (y[i] - L.y) ** 2 > 11 * 11) continue;
         if (t < 0) recruit(w, i, L.id);
-        else if (L.grace <= 0 && captor < 0 && L0[t].alive && (L.count === 0 ? L0[t].count >= 2 : effs[L.id] < 0.25 * effs[t])) captor = t;
+        else if (L.grace <= 0 && captor < 0 && w.side[t] !== L.side && L0[t].alive && (L.count === 0 ? L0[t].count >= 2 : effs[L.id] < 0.25 * effs[t])) captor = t;
       }
     }
     if (captor >= 0) capture(w, L, L0[captor]);
@@ -390,7 +425,7 @@ export const scatterChance = (count) => Math.min(0.65, Math.max(0, (count - 180)
 function convert(w, i, to, from) {
   const A = w.leaders[to], B = w.leaders[from];
   w.cool[i] = 0.5; B.count--; B.stats.lost++;
-  if (w.rng() < scatterChance(A.count)) {
+  if (w.rng() < Math.max(scatterChance(A.count), A.press || 0)) {
     w.team[i] = -1; w.tseq[i] = to; w.cool[i] = 4; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 50; w.vy[i] = Math.sin(a) * 50;
     A.stats.scattered = (A.stats.scattered || 0) + 1;
     if (to === 0 || from === 0) w.events.push({ type: 'scatter', x: w.x[i], y: w.y[i], to, from });
@@ -420,8 +455,9 @@ export const SHED_AT = 350;
 export const shedRate = (count) => Math.max(0, count - SHED_AT) * 0.015; // people per second
 function shedStragglers(w, dt) {
   for (const L of w.leaders) {
-    if (!L.alive || L.count <= SHED_AT) continue;
-    L.shedAcc = (L.shedAcc || 0) + shedRate(L.count) * dt;
+    const tp = L.press || 0;
+    if (!L.alive || (L.count <= SHED_AT && !(tp > 0 && L.count > 30))) continue;
+    L.shedAcc = (L.shedAcc || 0) + (shedRate(L.count) + tp * L.count * TEAM_SHED) * dt;
     let tries = 0;
     while (L.shedAcc >= 1 && tries++ < 40) {
       const i = (w.rng() * w.n) | 0;
@@ -445,10 +481,13 @@ function plazaStep(w, dt) {
       for (const p of w.plazas) { const b = w.blocks[p.block]; if (px > b.x0 && px < b.x1 && py > b.y0 && py < b.y1) { p.counts[t]++; break; } }
     }
     for (const p of w.plazas) {
-      let a = -1, av = 0, bv = 0;
-      for (let t = 0; t < p.counts.length; t++) { const v = p.counts[t]; if (v > av) { bv = av; av = v; a = t; } else if (v > bv) bv = v; }
       const prev = p.owner;
-      p.owner = av >= 6 && av > bv * 1.25 && w.leaders[a].alive ? a : (prev >= 0 && p.counts[prev] >= 6 && p.counts[prev] >= av / 1.25 ? prev : -1);
+      if (w.mode === 'teams') p.owner = teamPlazaOwner(w, p);
+      else {
+        let a = -1, av = 0, bv = 0;
+        for (let t = 0; t < p.counts.length; t++) { const v = p.counts[t]; if (v > av) { bv = av; av = v; a = t; } else if (v > bv) bv = v; }
+        p.owner = av >= 6 && av > bv * 1.25 && w.leaders[a].alive ? a : (prev >= 0 && p.counts[prev] >= 6 && p.counts[prev] >= av / 1.25 ? prev : -1);
+      }
       if (p.owner !== prev) w.events.push({ type: 'plaza', plaza: p.id, owner: p.owner, prev });
     }
   }
@@ -469,6 +508,33 @@ function plazaStep(w, dt) {
     }
   }
   if (held >= 4) w.leaders[0].stats.allPlazas = true;
+}
+
+// Teams: a side holds a plaza with its combined people; the free follower goes to that side's biggest crowd there
+function teamPlazaOwner(w, p) {
+  const sc = w._sideCounts; sc.fill(0);
+  for (let t = 0; t < p.counts.length; t++) sc[w.side[t]] += p.counts[t];
+  let a = -1, av = 0, bv = 0;
+  for (let k = 0; k < sc.length; k++) { const v = sc[k]; if (v > av) { bv = av; av = v; a = k; } else if (v > bv) bv = v; }
+  const prev = p.owner, ps = prev >= 0 ? w.side[prev] : -1;
+  const own = av >= 6 && av > bv * 1.25 ? a : (ps >= 0 && sc[ps] >= 6 && sc[ps] >= av / 1.25 ? ps : -1);
+  if (own < 0) return -1;
+  if (own === ps && w.leaders[prev].alive && p.counts[prev] > 0) return prev;
+  let best = -1, bc = 0;
+  for (let t = 0; t < p.counts.length; t++) if (w.side[t] === own && w.leaders[t].alive && p.counts[t] > bc) { bc = p.counts[t]; best = t; }
+  return best;
+}
+
+// Teams anti-runaway: once a team holds more than TEAM_FAIR of everyone in crowds, its crowds start losing grip:
+// converts scatter more and the edges of its crowds drift off. Press runs 0..TEAM_PRESS_MAX.
+export const TEAM_FAIR = 0.34, TEAM_PRESS_MAX = 0.75, TEAM_SHED = 0.02;
+export const teamPress = (share) => Math.min(TEAM_PRESS_MAX, Math.max(0, (share - TEAM_FAIR) * 2.5));
+function teamPressure(w) {
+  const tot = w._sideCounts; tot.fill(0); let all = 0;
+  for (const L of w.leaders) if (L.alive) { tot[L.side] += L.count; all += L.count; }
+  w.sidePress = w.sidePress || new Float32Array(w.nSides);
+  for (let k = 0; k < w.nSides; k++) w.sidePress[k] = all > 200 ? teamPress(tot[k] / all) : 0;
+  for (const L of w.leaders) L.press = w.sidePress[L.side];
 }
 
 function computeDensity(w) {
@@ -522,10 +588,19 @@ function botThink(w, L, dt) {
   }
   let threat = null, tSc = 0, tD = 0, prey = null, pSc = 0;
   const sight = 380 + 200 * ai.skill + L.rad;
+  const teams = w.mode === 'teams';
+  let assist = null, aSc = 0;
   for (const o of w.leaders) {
     if (o === L || !o.alive) continue;
     const d = Math.hypot(o.x - L.x, o.y - L.y);
     if (d > sight + o.rad) continue;
+    if (o.side === L.side) {
+      // Teams: pile into a teammate's clash when the two of you outnumber the rival
+      const f = w.contact[o.id];
+      if (teams && f >= 0 && s > 8 && d < 700) { const F = w.leaders[f], sc = (s + o.count + 1) / (F.count + 1);
+        if (sc > 1.2 && sc > aSc && w.side[f] !== L.side) { aSc = sc; assist = F; } }
+      continue;
+    }
     const os = o.count + 1;
     if (os > s * 1.12 && os > 4 && o.grace <= 0) { const sc = (os / s) / (d + 1); if (sc > tSc) { tSc = sc; threat = o; tD = d; } }
     else if (os * 1.3 < s * ai.brave && s > 8 && o.grace <= 0) { const sc = (os + 4) / (d + 120); if (sc > pSc) { pSc = sc; prey = o; } }
@@ -539,6 +614,9 @@ function botThink(w, L, dt) {
     if (L.y < m) ay += (m - L.y) / m * 1.5; if (L.y > MAP - m) ay -= (L.y - MAP + m) / m * 1.5;
     ai.tx = clampM(L.x + ax * 300); ai.ty = clampM(L.y + ay * 300); return;
   }
+  if (assist && w.rng() < 0.4 + ai.skill * 0.5) {
+    ai.mode = 'hunt'; ai.tx = clampM(assist.x); ai.ty = clampM(assist.y); return;
+  }
   if (prey && w.rng() < 0.55 + ai.skill * 0.45) {
     ai.mode = 'hunt';
     const lead = 0.4 * ai.skill;
@@ -549,6 +627,7 @@ function botThink(w, L, dt) {
     let bp = null, bd = 1e9;
     for (const p of w.plazas) {
       if (p.owner === L.id) { if (ai.plaza === p.id && w.rng() < 0.75) { bp = p; bd = 0; } continue; }
+      if (p.owner >= 0 && w.side[p.owner] === L.side) continue; // a teammate has it
       const b = w.blocks[p.block], cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, d = Math.hypot(cx - L.x, cy - L.y);
       const own = p.owner >= 0 ? w.leaders[p.owner].count : 0;
       if (d < 700 + 300 * ai.skill && own < s * 0.9 && d < bd) { bd = d; bp = p; }

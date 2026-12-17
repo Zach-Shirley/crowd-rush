@@ -100,3 +100,9 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
   .menuPanel #menuPreview { display: none; }
   #minimap { width: 70px; height: 70px; }
 }
+#board li.sep { justify-content: center; opacity: .6; font-size: 11px; }
+#board li.mate { font-size: 12px; opacity: .9; }
+.resTeams { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; margin-top: 8px; font-size: 13px; }
+.resTeams span { display: inline-flex; align-items: center; gap: 5px; }
+.resTeams span.me { font-weight: 700; }
+.resTeams i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }

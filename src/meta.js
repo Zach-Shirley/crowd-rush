@@ -12,12 +12,16 @@ export const COLORS = [
   { id: 'orange', name: 'Tangerine', c: '#ff8a2b', hue: 27 },
   { id: 'crimson', name: 'Crimson', c: '#e0263f', hue: 352 },
   { id: 'ice', name: 'Ice', c: '#bfefff', hue: 195 },
+  { id: 'teal', name: 'Teal', c: '#16b8a6', hue: 174 },
+  { id: 'rainbow', name: 'Rainbow', c: '#ff5a5f', hue: 0, rainbow: true }, // cycles in free-for-all; Teams uses the base colour
 ];
 export const HATS = [
   { id: 'none', name: 'Bare' }, { id: 'cap', name: 'Cap' }, { id: 'party', name: 'Party hat' }, { id: 'tophat', name: 'Top hat' },
   { id: 'flower', name: 'Flower' }, { id: 'horns', name: 'Horns' }, { id: 'halo', name: 'Halo' }, { id: 'crown', name: 'Crown' },
+  { id: 'wizard', name: 'Wizard hat' }, { id: 'headphones', name: 'Headset' },
 ];
-export const TRAILS = [{ id: 'none', name: 'None' }, { id: 'dust', name: 'Dust' }, { id: 'confetti', name: 'Confetti' }, { id: 'stars', name: 'Stars' }, { id: 'hearts', name: 'Hearts' }];
+export const TRAILS = [{ id: 'none', name: 'None' }, { id: 'dust', name: 'Dust' }, { id: 'confetti', name: 'Confetti' }, { id: 'stars', name: 'Stars' }, { id: 'hearts', name: 'Hearts' },
+  { id: 'notes', name: 'Notes' }, { id: 'bubbles', name: 'Bubbles' }];
 
 // [id, name, description, reward kind, reward id]
 export const ACHS = [
@@ -39,11 +43,17 @@ export const ACHS = [
   ['rounds10', 'Regular', 'Play 10 rounds', 'color', 'ice'],
   ['stage', 'Headliner', 'Hold the Festival Main Stage for 20 s in one round', 'trail', 'hearts'],
   ['clean', 'Untouchable', 'Finish a Normal or Hard round without being absorbed', 'hat', 'horns'],
+  ['teamWin', 'Team Spirit', 'Win a Teams round', 'hat', 'wizard'],
+  ['mvp', 'Captain', "End a Teams round as your team's biggest crowd", 'trail', 'notes'],
+  ['teamCap', 'Backup Band', 'Absorb 3 rival leaders in one Teams round', 'color', 'teal'],
+  ['festWin', 'Festival Favourite', 'Finish 1st in a free-for-all on the Festival map', 'hat', 'headphones'],
+  ['conv300', 'Silver Tongue', 'Win over 300 rival members in one round', 'trail', 'bubbles'],
+  ['collector', 'Collector', 'Earn 15 other awards', 'color', 'rainbow'],
 ];
 
 const DEFAULT = () => ({
-  v: 1, name: '', diff: 'normal', map: 'city', muted: false, color: 'coral', hat: 'none', trail: 'none',
-  best: { easy: 0, normal: 0, hard: 0 }, wins: { easy: 0, normal: 0, hard: 0 }, ach: {}, rounds: 0, totalRecruits: 0, seenHelp: false,
+  v: 1, name: '', diff: 'normal', map: 'city', mode: 'ffa', muted: false, color: 'coral', hat: 'none', trail: 'none',
+  best: { easy: 0, normal: 0, hard: 0 }, wins: { easy: 0, normal: 0, hard: 0 }, teamWins: 0, ach: {}, rounds: 0, totalRecruits: 0, seenHelp: false,
 });
 
 export function load() {
@@ -54,12 +64,14 @@ export function load() {
   const out = { ...d, ...s, best: { ...d.best, ...(s.best || {}) }, wins: { ...d.wins, ...(s.wins || {}) }, ach: { ...(s.ach || {}) } };
   if (!COLORS.some(c => c.id === out.color)) out.color = 'coral';
   if (out.map !== 'city' && out.map !== 'festival') out.map = 'city';
+  if (out.mode !== 'ffa' && out.mode !== 'teams') out.mode = 'ffa';
+  if (typeof out.teamWins !== 'number') out.teamWins = 0;
   if (!HATS.some(c => c.id === out.hat)) out.hat = 'none';
   if (!TRAILS.some(c => c.id === out.trail)) out.trail = 'none';
   return out;
 }
-// city bests keep the v1 keys (best.easy etc.); festival bests are best['festival:normal']
-export const bestKey = (map, diff) => map === 'festival' ? `festival:${diff}` : diff;
+// city bests keep the v1 keys (best.easy etc.); festival bests are best['festival:normal']; Teams bests are best['teams:city:normal']
+export const bestKey = (map, diff, mode) => mode === 'teams' ? `teams:${map}:${diff}` : map === 'festival' ? `festival:${diff}` : diff;
 export function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage full or blocked */ } }
 
 const FREE = { color: ['coral', 'sky', 'lime'], hat: ['none'], trail: ['none'] };
@@ -89,14 +101,26 @@ export function checkLive(s, w) {
   if (st.plazaT >= 40) give('plaza');
   if (st.allPlazas) give('allp');
   if ((st.stageT || 0) >= 20) give('stage');
+  if (st.converts >= 300) give('conv300');
+  if (w.mode === 'teams' && st.captures >= 3) give('teamCap');
+  collector(s, give);
   return got;
 }
-export function checkEnd(s, w, rank) {
+const collector = (s, give) => { if (Object.keys(s.ach).filter(k => k !== 'collector').length >= 15) give('collector'); };
+// rank is your crowd's place in free-for-all, your team's place in Teams; mvp = you ended as your team's biggest crowd
+export function checkEnd(s, w, rank, mvp) {
   const p = w.leaders[0], got = [];
   const give = (id) => { if (!s.ach[id]) { s.ach[id] = Date.now(); got.push(id); } };
-  if (rank === 1) give(w.diff === 'easy' ? 'winE' : w.diff === 'normal' ? 'winN' : 'winH');
-  if (p.stats.absorbed > 0 && rank <= 3) give('comeback');
+  if (w.mode === 'teams') {
+    if (rank === 1) give('teamWin');
+    if (mvp) give('mvp');
+  } else {
+    if (rank === 1) give(w.diff === 'easy' ? 'winE' : w.diff === 'normal' ? 'winN' : 'winH');
+    if (rank === 1 && w.map === 'festival') give('festWin');
+    if (p.stats.absorbed > 0 && rank <= 3) give('comeback');
+  }
   if (s.rounds >= 10) give('rounds10');
   if (p.stats.absorbed === 0 && w.diff !== 'easy') give('clean');
+  collector(s, give);
   return got;
 }

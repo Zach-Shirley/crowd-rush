@@ -1,4 +1,4 @@
-import { createWorld, step, standings, respawnPlayer, chant, ROUND, DIFFS, CHANT_CD, CHANT_T } from './sim.js';
+import { createWorld, step, standings, teamStandings, respawnPlayer, chant, ROUND, DIFFS, CHANT_CD, CHANT_T, NTEAMS } from './sim.js';
 import { createRenderer, render, renderMinimap, addFx, drawHat } from './render.js';
 import * as M from './meta.js';
 import { sfx, unlock, setMuted } from './audio.js';
@@ -11,41 +11,54 @@ const canvas = $('game');
 const R = createRenderer(canvas);
 const mm = $('minimap').getContext('2d');
 let w = null, state = 'menu', paused = false, last = performance.now();
-let hudT = 0, coachT = 0, shedHintT = 0, plazaToastT = -99, lastTickSec = -1, roundUnlocks = [];
+let hudT = 0, coachT = 0, shedHintT = 0, teamHintT = 0, plazaToastT = -99, lastTickSec = -1, roundUnlocks = [];
 const input = { dx: 0, dy: 0, chant: false };
 const keys = new Set();
 let pointer = { type: null, active: false, ox: 0, oy: 0, x: 0, y: 0, id: -1, mx: 0, my: 0, mouseIn: false };
 
 const colorOf = (id) => (M.COLORS.find(c => c.id === id) || M.COLORS[0]);
 function myColor() { return colorOf(S.color); }
+let rainbow = false;
 
 // ---------- round lifecycle ----------
 function startRound() {
   unlock();
-  const c = myColor();
-  w = createWorld({ diff: S.diff, map: S.map, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
+  const c = myColor(); rainbow = !!c.rainbow;
+  w = createWorld({ diff: S.diff, map: S.map, mode: S.mode, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
   R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
   document.documentElement.style.setProperty('--me', c.c);
   state = 'play'; paused = false; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
+  teamHintT = S.mode === 'teams' && !S.seenTeams ? 8 : 0; if (teamHintT) { S.seenTeams = true; M.save(S); }
   showOnly(null); $('hud').classList.remove('hidden');
   window.__crowd.w = w;
 }
 function endRound() {
   state = 'over';
-  const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1, me = w.leaders[0];
+  const st = standings(w), me = w.leaders[0], ts = teamStandings(w);
+  const rank = ts ? ts.findIndex(e => e.isMine) + 1 : st.findIndex(e => e.isPlayer) + 1;
   const final = me.alive ? me.count : 0;
+  const mates = ts ? w.leaders.filter(L => L.side === 0 && L.alive) : [];
+  const mvp = !!ts && final > 0 && mates.every(L => L.count <= final);
   S.rounds++; S.totalRecruits += me.stats.recruits; S.seenHelp = true;
-  const bk = M.bestKey(w.map, w.diff);
+  const bk = M.bestKey(w.map, w.diff, w.mode);
   if (final > (S.best[bk] || 0)) S.best[bk] = final;
-  if (rank === 1) S.wins[w.diff] = (S.wins[w.diff] || 0) + 1;
-  const got = M.checkEnd(S, w, rank); got.forEach(id => onAch(id, true));
+  if (rank === 1) { if (ts) S.teamWins++; else S.wins[w.diff] = (S.wins[w.diff] || 0) + 1; }
+  const got = M.checkEnd(S, w, rank, mvp); got.forEach(id => onAch(id, true));
   M.save(S);
   sfx.end();
-  $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
-  $('resBig').innerHTML = `${final}<small>people in your crowd · #${rank} of ${st.length} · ${w.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[w.diff].label}</small>`;
+  const where = `${w.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[w.diff].label}`;
+  if (ts) {
+    const mine = ts[rank - 1];
+    $('resTitle').textContent = rank === 1 ? 'Your team wins!' : `Your team placed #${rank} of ${NTEAMS}`;
+    $('resBig').innerHTML = `${mine.count}<small>in your team · you brought ${final}${mvp ? ' (team captain!)' : ''} · Teams ${where}</small>` +
+      `<div class="resTeams">${ts.map((e, i) => `<span class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i>${i + 1}. ${esc(e.name)} <b>${e.count}</b></span>`).join('')}</div>`;
+  } else {
+    $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
+    $('resBig').innerHTML = `${final}<small>people in your crowd · #${rank} of ${st.length} · ${where}</small>`;
+  }
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
-    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], ['Best ' + DIFFS[w.diff].label, S.best[bk]]]
+    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], [`Best ${ts ? 'Teams ' : ''}${DIFFS[w.diff].label}`, S.best[bk]]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   $('resUnlocks').innerHTML = roundUnlocks.map(id => { const a = M.ACHS.find(x => x[0] === id); return `<div>🏅 ${a[1]} · unlocked ${rewardName(a)}</div>`; }).join('');
   $('hud').classList.add('hidden'); $('toasts').innerHTML = '';
@@ -74,6 +87,7 @@ function frame(now) {
     input.chant = false;
     const got = M.checkLive(S, w); if (got.length) { got.forEach(onAch); M.save(S); }
     trailFx(dt);
+    if (rainbow && w.mode !== 'teams') { const h = (now / 16) % 360; w.leaders[0].color = `hsl(${h | 0} 85% 60%)`; }
     if (w.over) endRound();
   }
   if (w && (state === 'play' || state === 'over')) {
@@ -126,6 +140,8 @@ function trailFx(dt) {
   if (S.trail === 'dust') addFx(R, { x: bx, y: by, kind: 'ring', r: 8, life: 0.4 }, 'rgba(220,210,190,0.7)');
   else if (S.trail === 'confetti') addFx(R, { x: bx, y: by, kind: 'dot', life: 0.7, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40 }, `hsl(${(Math.random() * 360) | 0} 90% 65%)`);
   else if (S.trail === 'hearts') addFx(R, { x: bx, y: by, kind: 'heart', life: 0.7, vy: -18, vx: (Math.random() - .5) * 16 }, '#ff6f91');
+  else if (S.trail === 'notes') addFx(R, { x: bx, y: by, kind: 'note', txt: Math.random() < 0.5 ? '♪' : '♫', life: 0.8, vy: -26, vx: (Math.random() - .5) * 20 }, `hsl(${(Math.random() * 360) | 0} 80% 75%)`);
+  else if (S.trail === 'bubbles') addFx(R, { x: bx + (Math.random() - .5) * 8, y: by, kind: 'bubble', life: 0.8, vy: -16, vx: (Math.random() - .5) * 14 }, 'rgba(170,225,255,0.9)');
   else if (S.trail === 'stars') addFx(R, { x: bx, y: by, kind: 'star', big: true, life: 0.6, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20 }, '#ffe680');
 }
 
@@ -140,12 +156,22 @@ function updateHud() {
   const left = Math.max(0, ROUND - w.t), m = Math.floor(left / 60), s = Math.floor(left % 60);
   const tEl = $('timer'); tEl.textContent = `${m}:${String(s).padStart(2, '0')}`; tEl.classList.toggle('low', left <= 15);
   $('sizeNum').textContent = me.alive ? me.count : 0;
-  const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1;
-  $('myRank').textContent = `#${rank} of ${st.length}`;
-  const top = st.slice(0, 6);
-  let html = top.map((e, i) => `<li class="${e.isPlayer ? 'me' : ''}"><i style="background:${e.color}"></i><span>${i + 1}. ${esc(e.name)}</span><b>${e.count}</b></li>`).join('');
-  if (rank > 6) html += `<li class="sep">⋯</li><li class="me"><i style="background:${me.color}"></i><span>${rank}. ${esc(me.name)}</span><b>${me.alive ? me.count : 0}</b></li>`;
-  $('board').innerHTML = html;
+  const ts = teamStandings(w);
+  if (ts) {
+    const tr = ts.findIndex(e => e.isMine) + 1;
+    $('myRank').textContent = `Team #${tr} of ${NTEAMS}`;
+    let html = ts.map((e, i) => `<li class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i><span>${i + 1}. ${esc(e.name)}</span><b>${e.count}</b></li>`).join('');
+    const mates = w.leaders.filter(L => L.side === 0 && L.alive).sort((a, b) => b.count - a.count).slice(0, 3);
+    html += `<li class="sep">your team</li>` + mates.map(L => `<li class="${L.isPlayer ? 'me' : ''} mate"><i style="background:${L.color}"></i><span>${esc(L.name)}</span><b>${L.count}</b></li>`).join('');
+    $('board').innerHTML = html;
+  } else {
+    const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1;
+    $('myRank').textContent = `#${rank} of ${st.length}`;
+    const top = st.slice(0, 6);
+    let html = top.map((e, i) => `<li class="${e.isPlayer ? 'me' : ''}"><i style="background:${e.color}"></i><span>${i + 1}. ${esc(e.name)}</span><b>${e.count}</b></li>`).join('');
+    if (rank > 6) html += `<li class="sep">⋯</li><li class="me"><i style="background:${me.color}"></i><span>${rank}. ${esc(me.name)}</span><b>${me.alive ? me.count : 0}</b></li>`;
+    $('board').innerHTML = html;
+  }
   renderMinimap(mm, w, 120, 0);
   coach();
 }
@@ -156,6 +182,7 @@ function coach() {
   if (!w) { el.classList.add('hidden'); return; }
   const me = w.leaders[0], t = w.t; let msg = '';
   if (me.alive && me.count > 350 && !S.seenShed) { S.seenShed = true; M.save(S); shedHintT = 6; }
+  if (teamHintT > 0) { teamHintT -= 0.15; el.textContent = 'Teams: crowds in your colour family are teammates. They never fight you. Gang up on rival teams together.'; el.classList.remove('hidden'); return; }
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -267,14 +294,17 @@ $('btnHelp').onclick = () => showOnly('helpPanel');
 document.querySelectorAll('.close').forEach(b => b.onclick = () => { refreshMenu(); showOnly('menu'); });
 document.querySelectorAll('#mapSeg button').forEach(b => b.onclick = () => { S.map = b.dataset.m; M.save(S); refreshMenu(); });
 document.querySelectorAll('#diffSeg button').forEach(b => b.onclick = () => { S.diff = b.dataset.d; M.save(S); refreshMenu(); });
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; M.save(S); refreshMenu(); });
 $('nameIn').addEventListener('change', () => { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); });
 
 function refreshMenu() {
   document.querySelectorAll('#diffSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.diff));
-  document.querySelectorAll('#diffSeg button small').forEach(sm => { const d = sm.parentElement.dataset.d; sm.textContent = `${DIFFS[d].bots + (S.map === 'festival' && d !== 'hard' ? 5 : 0)} bots`; });
+  document.querySelectorAll('#diffSeg button small').forEach(sm => { const d = sm.parentElement.dataset.d; let n = DIFFS[d].bots + (S.map === 'festival' && d !== 'hard' ? 5 : 0);
+    if (S.mode === 'teams') n = Math.round((n + 1) / NTEAMS) * NTEAMS - 1; sm.textContent = `${n} bots`; });
   document.querySelectorAll('#mapSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === S.map));
-  const b = S.best[M.bestKey(S.map, S.diff)] || 0, wn = S.wins[S.diff] || 0;
-  $('bestLine').textContent = b ? `Best on ${S.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[S.diff].label}: ${b} · wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
+  const teams = S.mode === 'teams', b = S.best[M.bestKey(S.map, S.diff, S.mode)] || 0, wn = teams ? S.teamWins : (S.wins[S.diff] || 0);
+  $('bestLine').textContent = b ? `Best on ${teams ? 'Teams ' : ''}${S.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[S.diff].label}: ${b} · ${teams ? 'team ' : ''}wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
   $('nameIn').value = S.name || '';
   syncMute();
   drawPreview($('previewCv'), 200, 90);
@@ -286,7 +316,7 @@ function buildStyle() {
     for (const it of list) {
       const b = document.createElement('button'), ok = M.unlocked(S, kind, it.id);
       b.className = (S[kind] === it.id ? 'on ' : '') + (ok ? '' : 'locked');
-      b.innerHTML = (kind === 'color' ? `<span class="sw" style="background:${it.c}"></span>` : '') + `<span>${it.name}</span>` + (ok ? '' : '<span class="lk">🔒</span>');
+      b.innerHTML = (kind === 'color' ? `<span class="sw" style="background:${it.rainbow ? 'linear-gradient(90deg,#f55,#fc3,#5d5,#3af,#a6f)' : it.c}"></span>` : '') + `<span>${it.name}</span>` + (ok ? '' : '<span class="lk">🔒</span>');
       b.onclick = () => {
         if (!ok) { $('lockNote').textContent = '🔒 ' + M.unlockText(kind, it.id); return; }
         S[kind] = it.id; M.save(S); $('lockNote').textContent = ''; buildStyle();

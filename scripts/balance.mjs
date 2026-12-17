@@ -1,16 +1,17 @@
 // Balance harness: a scripted "focused player" (greedy nearest-neutral, flees bigger crowds, chants in clashes)
 // plays full rounds against the bots. Reports player rank and how far the leader runs away from the pack.
-import { createWorld, step, standings, respawnPlayer, chant } from '../src/sim.js';
+import { createWorld, step, standings, teamStandings, respawnPlayer, chant } from '../src/sim.js';
 const diffs = process.argv[2] ? process.argv[2].split(',') : ['easy', 'normal', 'hard'];
 const seeds = +(process.argv[3] || 6);
 const style = process.argv[4] || 'gather';      // gather | hunter
 const map = process.argv[5] || 'city';           // city | festival
+const mode = process.argv[6] || 'ffa';           // ffa | teams
 // hunter: what a skilled human does: farms wanderers early, then chases crowds it can beat,
 // takes plazas when big, chants to finish a tug it would otherwise lose or stall
 function hunter(w) {
   const p = w.leaders[0], s = p.count + 1;
   let threat = null, td = 1e9, prey = null, ps = 0;
-  for (const o of w.leaders) { if (o === p || !o.alive || o.grace > 0) continue; const d = Math.hypot(o.x - p.x, o.y - p.y), os = o.count + 1;
+  for (const o of w.leaders) { if (o === p || !o.alive || o.grace > 0 || o.side === p.side) continue; const d = Math.hypot(o.x - p.x, o.y - p.y), os = o.count + 1;
     if (os > s * 1.15 && d < o.rad + p.rad + 220 && d < td) { td = d; threat = o; }
     else if (os < s * 0.75 && s > 15 && d < 650) { const sc = os / (d + 100); if (sc > ps) { ps = sc; prey = o; } } }
   const foe = w.contact[0], fs = foe >= 0 ? w.leaders[foe].count + 1 : 0;
@@ -20,7 +21,7 @@ function hunter(w) {
   else if (prey) { tx = prey.x + prey.vx * 0.3; ty = prey.y + prey.vy * 0.3; }
   else {
     let bp = null, bd = 1e9;
-    if (s > 40) for (const q of w.plazas) { if (q.owner === 0) continue; const b = w.blocks[q.block], cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, d = Math.hypot(cx - p.x, cy - p.y);
+    if (s > 40) for (const q of w.plazas) { if (q.owner >= 0 && w.side[q.owner] === p.side) continue; const b = w.blocks[q.block], cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, d = Math.hypot(cx - p.x, cy - p.y);
       const own = q.owner >= 0 ? w.leaders[q.owner].count : 0; if (own < s * 0.8 && d < 700 && d < bd) { bd = d; bp = [cx, cy]; } }
     if (bp) { tx = bp[0]; ty = bp[1]; } else return brain(w);
   }
@@ -29,7 +30,7 @@ function hunter(w) {
 }
 function brain(w) {
   const p = w.leaders[0]; let fx = 0, fy = 0;
-  for (const o of w.leaders) { if (o === p || !o.alive) continue; const d = Math.hypot(o.x - p.x, o.y - p.y);
+  for (const o of w.leaders) { if (o === p || !o.alive || o.side === p.side) continue; const d = Math.hypot(o.x - p.x, o.y - p.y);
     if (o.count > p.count * 1.1 && d < o.rad + p.rad + 200) { fx += (p.x - o.x) / d * 3; fy += (p.y - o.y) / d * 3; } }
   let bd = 1e9, bx = p.x, by = p.y;
   for (let i = 0; i < w.n; i++) { if (w.team[i] !== -1) continue; const d = (w.x[i] - p.x) ** 2 + (w.y[i] - p.y) ** 2; if (d < bd) { bd = d; bx = w.x[i]; by = w.y[i]; } }
@@ -39,16 +40,19 @@ function brain(w) {
 for (const diff of diffs) {
   const ranks = [], ratios = [], tops = [], shares = [], pc = [];
   for (let s = 1; s <= seeds; s++) {
-    const w = createWorld({ seed: s * 7919, diff, map }); let inp = null, dead = 0, f = 0;
+    const w = createWorld({ seed: s * 7919 + (+process.env.SEEDOFF || 0), diff, map, mode }); let inp = null, dead = 0, f = 0;
     while (!w.over) {
       if (w.playerDead) { dead += 1 / 60; if (dead > 1.5) { respawnPlayer(w); dead = 0; } }
       if (f++ % 6 === 0 && !w.playerDead) inp = style === 'hunter' ? hunter(w) : brain(w);
       step(w, 1 / 60, w.playerDead ? null : inp); if (inp) inp.chant = false;
     }
+    if (mode === 'teams') { const ts = teamStandings(w), tt = ts.reduce((a, e) => a + e.count, 0);
+      ranks.push(ts.findIndex(e => e.isMine) + 1); pc.push(w.leaders[0].alive ? w.leaders[0].count : 0); tops.push(ts[0].count);
+      ratios.push(+(ts[0].count / Math.max(1, ts[1].count)).toFixed(2)); shares.push(Math.round(ts[0].count / tt * 100)); continue; }
     const st = standings(w), tot = st.reduce((a, e) => a + e.count, 0);
     ranks.push(st.findIndex(e => e.isPlayer) + 1); pc.push(st.find(e => e.isPlayer).count);
     tops.push(st[0].count); ratios.push(+(st[0].count / Math.max(1, st[1].count)).toFixed(2)); shares.push(Math.round(st[0].count / tot * 100));
   }
   const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
-  console.log(`${map} ${style} ${diff}: player ranks ${ranks.join(',')} (median ${med(ranks)}), player final ${pc.join(',')} | winner ${tops.join(',')} | top/2nd ${ratios.join(',')} | winner share% ${shares.join(',')}`);
+  console.log(`${map} ${mode} ${style} ${diff}: ${mode === 'teams' ? 'team' : 'player'} ranks ${ranks.join(',')} (median ${med(ranks)}), player final ${pc.join(',')} | winner ${tops.join(',')} | top/2nd ${ratios.join(',')} | winner share% ${shares.join(',')}`);
 }
