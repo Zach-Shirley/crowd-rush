@@ -97,6 +97,7 @@ function handleEvents() {
         if (e.to === 0) { sfx.convert(); addFx(R, { x: e.x, y: e.y, kind: 'star', life: 0.5, vy: -20 }, me.color); }
         else { sfx.lose(); addFx(R, { x: e.x, y: e.y, kind: 'dot', life: 0.4 }, w.leaders[e.to].color); }
         break;
+      case 'scatter': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 12, life: 0.4 }, 'rgba(216,210,196,0.8)'); break;
       case 'chant': if (e.team === 0) sfx.chant(); break;
       case 'capture': {
         const cap = w.leaders[e.captor], vic = w.leaders[e.victim];

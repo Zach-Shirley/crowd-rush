@@ -82,7 +82,7 @@ function makeLeader(w, id, name, color, isPlayer) {
   const r = w.rng, sk = w.cfg.skill;
   return { id, name, color, isPlayer, x: 0, y: 0, vx: 0, vy: 0, alive: true, count: 0, rad: 6, chantT: 0, chantCd: 0,
     grace: 3, trail: new Float32Array(TR * 2), tseq: 0, ltx: 0, lty: 0, respawn: 0, face: 0,
-    ai: { t: r() * 0.3, tx: 0, ty: 0, mode: 'gather', skill: Math.max(0.15, sk - r() * 0.3), brave: 0.8 + r() * 0.5, side: r() < 0.5 ? 1 : -1, plaza: -1 },
+    ai: { t: r() * 0.3, tx: 0, ty: 0, mode: 'gather', skill: Math.max(0.15, sk - r() * 0.3), brave: 0.8 + r() * 0.5, side: r() < 0.5 ? 1 : -1, plaza: -1, ti: -1 },
     stats: newStats() };
 }
 const newStats = () => ({ recruits: 0, converts: 0, captures: 0, peak: 0, plazaT: 0, absorbed: 0, chantConv: 0, lost: 0, allPlazas: false });
@@ -126,7 +126,7 @@ function addPerson(w, x, y, team) {
   return i;
 }
 const eff = (L) => (L.count + 1) * (L.chantT > 0 ? CHANT_MUL : 1);
-export const leaderSpeed = (w, L) => 168 * (1 - Math.min(0.25, L.count / 2000)) * (L.chantT > 0 ? 0.8 : 1) * (L.isPlayer && !L.auto ? 1 : w.cfg.speed);
+export const leaderSpeed = (w, L) => 168 * (1 - Math.min(0.3, L.count / 1600)) * (L.chantT > 0 ? 0.8 : 1) * (L.isPlayer && !L.auto ? 1 : w.cfg.speed);
 
 export function chant(w, L) {
   if (!L.alive || L.chantCd > 0) return false;
@@ -257,8 +257,8 @@ export function step(w, dt, input) {
     // tug of war
     const a = effs[ti], b = effs[tj];
     w.contact[ti] = tj; w.contact[tj] = ti; w.contactN[ti]++; w.contactN[tj]++;
-    if (a > b) { if (cool[j] <= 0 && rng() < (0.35 + 5 * (a - b) / (a + b)) * dt) convert(w, j, ti, tj); }
-    else if (b > a) { if (cool[i] <= 0 && rng() < (0.35 + 5 * (b - a) / (a + b)) * dt) convert(w, i, tj, ti); }
+    if (a > b) { if (cool[j] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (a - b) / (a + b))) * dt) convert(w, j, ti, tj); }
+    else if (b > a) { if (cool[i] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (b - a) / (a + b))) * dt) convert(w, i, tj, ti); }
   };
   for (let cy = 0; cy < GW; cy++) for (let cx = 0; cx < GW; cx++) {
     const c = cy * GW + cx, s0 = cs[c], s1 = cs[c + 1];
@@ -350,21 +350,33 @@ function recruit(w, i, t) {
   const L = w.leaders[t]; L.stats.recruits++; L.count++;
   if (t === 0) w.events.push({ type: 'recruit', x: w.x[i], y: w.y[i] });
 }
+// a huge crowd can't hold everyone it wins over: past 250, some converts just wander off (anti-snowball)
+export const scatterChance = (count) => Math.min(0.6, Math.max(0, (count - 250) / 1000));
 function convert(w, i, to, from) {
-  w.team[i] = to; w.tseq[i] = -1; w.cool[i] = 0.5;
   const A = w.leaders[to], B = w.leaders[from];
-  A.stats.converts++; A.count++; B.count--; B.stats.lost++;
+  w.tseq[i] = -1; w.cool[i] = 0.5; B.count--; B.stats.lost++;
+  if (w.rng() < scatterChance(A.count)) {
+    w.team[i] = -1; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 50; w.vy[i] = Math.sin(a) * 50;
+    A.stats.scattered = (A.stats.scattered || 0) + 1;
+    if (to === 0 || from === 0) w.events.push({ type: 'scatter', x: w.x[i], y: w.y[i], to, from });
+    return;
+  }
+  w.team[i] = to; A.stats.converts++; A.count++;
   if (A.chantT > 0 && (A.count - 1) < (B.count + 1)) A.stats.chantConv++;
   if (to === 0 || from === 0) w.events.push({ type: 'convert', x: w.x[i], y: w.y[i], to, from });
 }
+// absorb: half the victim's crowd joins the captor, the rest scatter back into wanderers (anti-snowball)
 function capture(w, L, C) {
-  let moved = 0;
-  for (let i = 0; i < w.n; i++) if (w.team[i] === L.id) { w.team[i] = C.id; w.tseq[i] = -1; w.cool[i] = 0.5; moved++; }
+  let moved = 0, freed = 0;
+  for (let i = 0; i < w.n; i++) if (w.team[i] === L.id) {
+    w.tseq[i] = -1; w.cool[i] = 0.6;
+    if ((moved + freed) % 2 === 0) { w.team[i] = C.id; moved++; }
+    else { w.team[i] = -1; freed++; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 60; w.vy[i] = Math.sin(a) * 60; }
+  }
   C.count += moved; L.count = 0; L.alive = false; L.respawn = 4; L.stats.absorbed++;
   C.stats.captures++;
-  // the leader joins the crowd as a member
-  addPerson(w, L.x, L.y, C.id);
-  w.events.push({ type: 'capture', x: L.x, y: L.y, victim: L.id, captor: C.id, moved });
+  addPerson(w, L.x, L.y, C.id); // the leader joins the crowd as a member
+  w.events.push({ type: 'capture', x: L.x, y: L.y, victim: L.id, captor: C.id, moved, freed });
   if (L.isPlayer && !L.auto) { w.playerDead = true; w.captor = C.id; }
 }
 
@@ -446,6 +458,8 @@ function botThink(w, L, dt) {
     const a = L.count + 1, b = eff(w.leaders[foe]);
     if ((a < b && a * CHANT_MUL > b) || (a > b && ai.skill > 0.8)) chant(w, L);
   }
+  if (ai.mode === 'gather' && ai.ti >= 0 && (w.team[ai.ti] !== -1 || (L.x - w.x[ai.ti]) ** 2 + (L.y - w.y[ai.ti]) ** 2 < 100)) { ai.ti = -1; ai.t = Math.min(ai.t, w.cfg.react * 0.3); }
+  else if (ai.mode === 'gather' && ai.ti >= 0) { ai.tx = w.x[ai.ti]; ai.ty = w.y[ai.ti]; }
   ai.t -= dt; if (ai.t > 0) return;
   ai.t = w.cfg.react * (0.7 + w.rng() * 0.6);
   const s = L.count + 1;
@@ -490,8 +504,14 @@ function botThink(w, L, dt) {
       ai.tx = b.x0 + 40 + w.rng() * (b.x1 - b.x0 - 80); ai.ty = b.y0 + 40 + w.rng() * (b.y1 - b.y0 - 80); return;
     }
   }
-  // gather neutrals: best dense cell within reach
+  // gather neutrals: skilled bots go for the nearest wanderer (and retarget the moment it's taken);
+  // the rest drift toward dense areas
   ai.mode = 'gather';
+  if (w.rng() < 0.35 + ai.skill * 0.65) {
+    const ni = nearestNeutral(w, L.x, L.y, 260);
+    if (ni >= 0) { ai.ti = ni; ai.tx = w.x[ni]; ai.ty = w.y[ni]; return; }
+  }
+  ai.ti = -1;
   const cx = (L.x / DCELL) | 0, cy = (L.y / DCELL) | 0, R = 4;
   let best = -1, bsc = 0;
   for (let yy = Math.max(0, cy - R); yy <= Math.min(DG - 1, cy + R); yy++)
@@ -503,5 +523,22 @@ function botThink(w, L, dt) {
     }
   if (best >= 0) { ai.tx = clampM(((best % DG) + w.rng()) * DCELL); ai.ty = clampM((((best / DG) | 0) + w.rng()) * DCELL); }
   else { ai.tx = clampM(L.x + (w.rng() - 0.5) * 800); ai.ty = clampM(L.y + (w.rng() - 0.5) * 800); }
+}
+// nearest neutral within r, using last frame's grid; prefers ones not behind a building
+function nearestNeutral(w, px, py, r) {
+  const cs = w.cellStart, items = w.cellItems;
+  const cx0 = Math.max(0, ((px - r) / CELL) | 0), cx1 = Math.min(GW - 1, ((px + r) / CELL) | 0);
+  const cy0 = Math.max(0, ((py - r) / CELL) | 0), cy1 = Math.min(GW - 1, ((py + r) / CELL) | 0);
+  let best = -1, bd = r * r;
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    const c = cy * GW + cx;
+    for (let a = cs[c]; a < cs[c + 1]; a++) {
+      const i = items[a]; if (i >= w.n || w.team[i] !== -1) continue;
+      let d = (w.x[i] - px) ** 2 + (w.y[i] - py) ** 2;
+      if (d < bd && !clearLine(w, px, py, w.x[i], w.y[i])) d *= 2.5;
+      if (d < bd) { bd = d; best = i; }
+    }
+  }
+  return best;
 }
 const clampM = (v) => Math.max(30, Math.min(MAP - 30, v));

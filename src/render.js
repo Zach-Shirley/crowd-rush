@@ -34,11 +34,29 @@ export function render(R, w, view, dt) {
   const x0 = cam.x - vw - 20, x1 = cam.x + vw + 20, y0 = cam.y - vh - 20, y1 = cam.y + vh + 20;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#14131c'; ctx.fillRect(0, 0, R.canvas.width, R.canvas.height);
+  ctx.fillStyle = '#12303d'; ctx.fillRect(0, 0, R.canvas.width, R.canvas.height); // harbour water
   ctx.setTransform(z, 0, 0, z, (R.cw / 2 - cam.x * cam.z) * R.dpr, (R.ch / 2 - cam.y * cam.z) * R.dpr);
 
+  const t = w.t;
+  if (x0 < 0 || y0 < 0 || x1 > MAP || y1 > MAP) {
+    // little wave strokes drifting on the water outside the city
+    ctx.strokeStyle = 'rgba(140,210,230,0.16)'; ctx.lineWidth = 2; ctx.beginPath();
+    const g = 70, gx0 = Math.floor(x0 / g) * g, gy0 = Math.floor(y0 / g) * g;
+    for (let gy = gy0; gy < y1; gy += g) for (let gx = gx0; gx < x1; gx += g) {
+      if (gx > -30 && gx < MAP + 10 && gy > -30 && gy < MAP + 10) continue;
+      const h = ((gx * 73856093) ^ (gy * 19349663)) >>> 0, ox = (h % 40) + Math.sin(t * 0.8 + (h & 7)) * 6, oy = ((h >> 8) % 40);
+      ctx.moveTo(gx + ox, gy + oy); ctx.quadraticCurveTo(gx + ox + 8, gy + oy - 5, gx + ox + 16, gy + oy);
+    }
+    ctx.stroke();
+    // quay wall + railing
+    ctx.fillStyle = '#55525f'; ctx.fillRect(-14, -14, MAP + 28, MAP + 28);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(-17, -17, MAP + 34, MAP + 34);
+  }
   // asphalt
   ctx.fillStyle = '#2b2a36'; ctx.fillRect(0, 0, MAP, MAP);
+  if (x0 < 0 || y0 < 0 || x1 > MAP || y1 > MAP) {
+    ctx.strokeStyle = '#c9c3b5'; ctx.lineWidth = 2; ctx.setLineDash([3, 9]); ctx.strokeRect(-7, -7, MAP + 14, MAP + 14); ctx.setLineDash([]);
+  }
   // lane dashes
   ctx.strokeStyle = 'rgba(255,214,120,0.18)'; ctx.lineWidth = 2; ctx.setLineDash([14, 14]); ctx.beginPath();
   for (let k = 0; k <= MAP; k += BLOCK) {
@@ -48,7 +66,6 @@ export function render(R, w, view, dt) {
   ctx.stroke(); ctx.setLineDash([]);
 
   // blocks
-  const t = w.t;
   for (const b of w.blocks) {
     if (b.x1 + 10 < x0 || b.x0 - 10 > x1 || b.y1 + 10 < y0 || b.y0 - 10 > y1) continue;
     ctx.fillStyle = '#3b3a48'; ctx.fillRect(b.x0 - 8, b.y0 - 8, b.x1 - b.x0 + 16, b.y1 - b.y0 + 16); // sidewalk
