@@ -11,7 +11,7 @@ const canvas = $('game');
 const R = createRenderer(canvas);
 const mm = $('minimap').getContext('2d');
 let w = null, state = 'menu', paused = false, last = performance.now();
-let hudT = 0, coachT = 0, lastTickSec = -1, roundUnlocks = [];
+let hudT = 0, coachT = 0, shedHintT = 0, lastTickSec = -1, roundUnlocks = [];
 const input = { dx: 0, dy: 0, chant: false };
 const keys = new Set();
 let pointer = { type: null, active: false, ox: 0, oy: 0, x: 0, y: 0, id: -1, mx: 0, my: 0, mouseIn: false };
@@ -98,6 +98,7 @@ function handleEvents() {
         if (e.to === 0) { sfx.convert(); addFx(R, { x: e.x, y: e.y, kind: 'star', life: 0.5, vy: -20 }, me.color); }
         else { sfx.lose(); addFx(R, { x: e.x, y: e.y, kind: 'dot', life: 0.4 }, w.leaders[e.to].color); }
         break;
+      case 'shed':
       case 'scatter': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 12, life: 0.4 }, 'rgba(216,210,196,0.8)'); break;
       case 'chant': if (e.team === 0) sfx.chant(); break;
       case 'capture': {
@@ -124,6 +125,7 @@ function trailFx(dt) {
   const bx = me.x - Math.cos(me.face) * 9, by = me.y - Math.sin(me.face) * 9;
   if (S.trail === 'dust') addFx(R, { x: bx, y: by, kind: 'ring', r: 8, life: 0.4 }, 'rgba(220,210,190,0.7)');
   else if (S.trail === 'confetti') addFx(R, { x: bx, y: by, kind: 'dot', life: 0.7, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40 }, `hsl(${(Math.random() * 360) | 0} 90% 65%)`);
+  else if (S.trail === 'hearts') addFx(R, { x: bx, y: by, kind: 'heart', life: 0.7, vy: -18, vx: (Math.random() - .5) * 16 }, '#ff6f91');
   else if (S.trail === 'stars') addFx(R, { x: bx, y: by, kind: 'star', life: 0.6, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20 }, '#ffe680');
 }
 
@@ -151,8 +153,11 @@ const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': 
 
 function coach() {
   const el = $('coach');
-  if (S.rounds >= 2 || !w) { el.classList.add('hidden'); return; }
+  if (!w) { el.classList.add('hidden'); return; }
   const me = w.leaders[0], t = w.t; let msg = '';
+  if (me.alive && me.count > 350 && !S.seenShed) { S.seenShed = true; M.save(S); shedHintT = 6; }
+  if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
+  if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
   if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into grey people to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into grey people to recruit them.';
   else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';

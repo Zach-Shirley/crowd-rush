@@ -348,6 +348,7 @@ export function step(w, dt, input) {
   }
 
   plazaStep(w, dt);
+  shedStragglers(w, dt);
 
   // neutral spawning
   if (w.neutrals < w.cfg.neutral && w.n < w.cfg.cap) {
@@ -379,22 +380,23 @@ export function clearLine(w, x0, y0, x1, y1) {
 }
 
 function recruit(w, i, t) {
+  if (w.cool[i] > 0 && w.tseq[i] === t) return; // just walked away from this crowd
   w.team[i] = t; w.tseq[i] = -1; w.cool[i] = 0.3;
   const L = w.leaders[t]; L.stats.recruits++; L.count++;
   if (t === 0) w.events.push({ type: 'recruit', x: w.x[i], y: w.y[i] });
 }
 // a huge crowd can't hold everyone it wins over: past 250, some converts just wander off (anti-snowball)
-export const scatterChance = (count) => Math.min(0.6, Math.max(0, (count - 250) / 1000));
+export const scatterChance = (count) => Math.min(0.65, Math.max(0, (count - 180) / 700));
 function convert(w, i, to, from) {
   const A = w.leaders[to], B = w.leaders[from];
-  w.tseq[i] = -1; w.cool[i] = 0.5; B.count--; B.stats.lost++;
+  w.cool[i] = 0.5; B.count--; B.stats.lost++;
   if (w.rng() < scatterChance(A.count)) {
-    w.team[i] = -1; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 50; w.vy[i] = Math.sin(a) * 50;
+    w.team[i] = -1; w.tseq[i] = to; w.cool[i] = 4; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 50; w.vy[i] = Math.sin(a) * 50;
     A.stats.scattered = (A.stats.scattered || 0) + 1;
     if (to === 0 || from === 0) w.events.push({ type: 'scatter', x: w.x[i], y: w.y[i], to, from });
     return;
   }
-  w.team[i] = to; A.stats.converts++; A.count++;
+  w.team[i] = to; w.tseq[i] = -1; A.stats.converts++; A.count++;
   if (A.chantT > 0 && (A.count - 1) < (B.count + 1)) A.stats.chantConv++;
   if (to === 0 || from === 0) w.events.push({ type: 'convert', x: w.x[i], y: w.y[i], to, from });
 }
@@ -411,6 +413,25 @@ function capture(w, L, C) {
   addPerson(w, L.x, L.y, C.id); // the leader joins the crowd as a member
   w.events.push({ type: 'capture', x: L.x, y: L.y, victim: L.id, captor: C.id, moved, freed });
   if (L.isPlayer && !L.auto) { w.playerDead = true; w.captor = C.id; }
+}
+
+// huge crowds lose stragglers: past SHED_AT, members far behind the leader wander off (anti-runaway)
+export const SHED_AT = 350;
+export const shedRate = (count) => Math.max(0, count - SHED_AT) * 0.015; // people per second
+function shedStragglers(w, dt) {
+  for (const L of w.leaders) {
+    if (!L.alive || L.count <= SHED_AT) continue;
+    L.shedAcc = (L.shedAcc || 0) + shedRate(L.count) * dt;
+    let tries = 0;
+    while (L.shedAcc >= 1 && tries++ < 40) {
+      const i = (w.rng() * w.n) | 0;
+      if (w.team[i] !== L.id) continue;
+      if ((w.x[i] - L.x) ** 2 + (w.y[i] - L.y) ** 2 < (L.rad * 0.8) ** 2) continue; // only the outer edge drifts away
+      w.team[i] = -1; w.tseq[i] = L.id; w.cool[i] = 4; L.count--; L.shedAcc--; L.stats.shed = (L.stats.shed || 0) + 1;
+      const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 40; w.vy[i] = Math.sin(a) * 40;
+      if (L.id === 0) w.events.push({ type: 'shed', x: w.x[i], y: w.y[i] });
+    }
+  }
 }
 
 function plazaStep(w, dt) {
@@ -435,7 +456,7 @@ function plazaStep(w, dt) {
   for (const p of w.plazas) {
     if (p.owner < 0) continue;
     const L = w.leaders[p.owner]; if (!L.alive) { p.owner = -1; continue; }
-    if (p.owner === 0) held++;
+    if (p.owner === 0) { held++; if (p.stage) L.stats.stageT = (L.stats.stageT || 0) + dt; }
     L.stats.plazaT += dt;
     p.acc += dt;
     if (p.acc >= p.rate) {

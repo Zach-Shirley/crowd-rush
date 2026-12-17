@@ -17,7 +17,7 @@ export const HATS = [
   { id: 'none', name: 'Bare' }, { id: 'cap', name: 'Cap' }, { id: 'party', name: 'Party hat' }, { id: 'tophat', name: 'Top hat' },
   { id: 'flower', name: 'Flower' }, { id: 'horns', name: 'Horns' }, { id: 'halo', name: 'Halo' }, { id: 'crown', name: 'Crown' },
 ];
-export const TRAILS = [{ id: 'none', name: 'None' }, { id: 'dust', name: 'Dust' }, { id: 'confetti', name: 'Confetti' }, { id: 'stars', name: 'Stars' }];
+export const TRAILS = [{ id: 'none', name: 'None' }, { id: 'dust', name: 'Dust' }, { id: 'confetti', name: 'Confetti' }, { id: 'stars', name: 'Stars' }, { id: 'hearts', name: 'Hearts' }];
 
 // [id, name, description, reward kind, reward id]
 export const ACHS = [
@@ -37,6 +37,7 @@ export const ACHS = [
   ['allp', 'Four Corners', 'Hold four plazas at once', 'hat', 'flower'],
   ['comeback', 'Comeback', 'Get absorbed, then still finish top 3', 'trail', 'dust'],
   ['rounds10', 'Regular', 'Play 10 rounds', 'color', 'ice'],
+  ['stage', 'Headliner', 'Hold the Festival Main Stage for 20 s in one round', 'trail', 'hearts'],
   ['clean', 'Untouchable', 'Finish a Normal or Hard round without being absorbed', 'hat', 'horns'],
 ];
 
@@ -87,6 +88,7 @@ export function checkLive(s, w) {
   if (st.chantConv >= 10) give('chant');
   if (st.plazaT >= 40) give('plaza');
   if (st.allPlazas) give('allp');
+  if ((st.stageT || 0) >= 20) give('stage');
   return got;
 }
 export function checkEnd(s, w, rank) {

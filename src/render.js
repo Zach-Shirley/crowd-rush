@@ -217,6 +217,7 @@ export function render(R, w, view, dt) {
     if (f.kind === 'ring') { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, 4 + (1 - a) * f.r, 0, 6.283); ctx.stroke(); }
     else if (f.kind === 'dot') { ctx.fillStyle = f.color; ctx.fillRect(f.x - 1.5, f.y - 1.5, 3, 3); }
     else if (f.kind === 'star') { ctx.fillStyle = f.color; star(ctx, f.x, f.y, 3.2); }
+    else if (f.kind === 'heart') { ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(f.x - 1.6, f.y - 1, 2, 0, 6.283); ctx.arc(f.x + 1.6, f.y - 1, 2, 0, 6.283); ctx.moveTo(f.x - 3.5, f.y - 0.3); ctx.lineTo(f.x, f.y + 3.8); ctx.lineTo(f.x + 3.5, f.y - 0.3); ctx.fill(); }
     else if (f.kind === 'text') { ctx.fillStyle = f.color; ctx.font = 'bold 16px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(f.txt, f.x, f.y - (1 - a) * 24); }
     ctx.globalAlpha = 1;
   }
