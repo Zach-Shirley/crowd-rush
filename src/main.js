@@ -11,7 +11,7 @@ const canvas = $('game');
 const R = createRenderer(canvas);
 const mm = $('minimap').getContext('2d');
 let w = null, state = 'menu', paused = false, last = performance.now();
-let hudT = 0, coachT = 0, shedHintT = 0, lastTickSec = -1, roundUnlocks = [];
+let hudT = 0, coachT = 0, shedHintT = 0, plazaToastT = -99, lastTickSec = -1, roundUnlocks = [];
 const input = { dx: 0, dy: 0, chant: false };
 const keys = new Set();
 let pointer = { type: null, active: false, ox: 0, oy: 0, x: 0, y: 0, id: -1, mx: 0, my: 0, mouseIn: false };
@@ -26,7 +26,7 @@ function startRound() {
   w = createWorld({ diff: S.diff, map: S.map, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
   R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
   document.documentElement.style.setProperty('--me', c.c);
-  state = 'play'; paused = false; roundUnlocks = []; lastTickSec = -1; coachT = 0;
+  state = 'play'; paused = false; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
   showOnly(null); $('hud').classList.remove('hidden');
   window.__crowd.w = w;
 }
@@ -109,8 +109,8 @@ function handleEvents() {
         break;
       }
       case 'plaza':
-        if (e.owner === 0) { sfx.plaza(); toast('Plaza held: free followers incoming', 'info'); }
-        else if (e.prev === 0) toast('You lost a plaza', 'info');
+        if (e.owner === 0) { sfx.plaza(); if (w.t - plazaToastT > 5) { plazaToastT = w.t; toast('Plaza held: free followers incoming', 'info'); } }
+        else if (e.prev === 0 && w.t - plazaToastT > 5) { plazaToastT = w.t; toast('You lost a plaza', 'info'); }
         break;
     }
   }
@@ -126,7 +126,7 @@ function trailFx(dt) {
   if (S.trail === 'dust') addFx(R, { x: bx, y: by, kind: 'ring', r: 8, life: 0.4 }, 'rgba(220,210,190,0.7)');
   else if (S.trail === 'confetti') addFx(R, { x: bx, y: by, kind: 'dot', life: 0.7, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40 }, `hsl(${(Math.random() * 360) | 0} 90% 65%)`);
   else if (S.trail === 'hearts') addFx(R, { x: bx, y: by, kind: 'heart', life: 0.7, vy: -18, vx: (Math.random() - .5) * 16 }, '#ff6f91');
-  else if (S.trail === 'stars') addFx(R, { x: bx, y: by, kind: 'star', life: 0.6, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20 }, '#ffe680');
+  else if (S.trail === 'stars') addFx(R, { x: bx, y: by, kind: 'star', big: true, life: 0.6, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20 }, '#ffe680');
 }
 
 function showDead(cap) {

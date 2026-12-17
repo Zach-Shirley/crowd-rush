@@ -19,7 +19,7 @@ export function createRenderer(canvas) {
 
 export function addFx(R, e, color) {
   if (R.fx.length > 260) return;
-  R.fx.push({ x: e.x, y: e.y, t: 0, life: e.life || 0.5, kind: e.kind, color, vx: e.vx || 0, vy: e.vy || 0, r: e.r || 0, txt: e.txt });
+  R.fx.push({ x: e.x, y: e.y, t: 0, life: e.life || 0.5, kind: e.kind, color, vx: e.vx || 0, vy: e.vy || 0, r: e.r || 0, txt: e.txt, big: e.big });
 }
 
 export function render(R, w, view, dt) {
@@ -216,8 +216,8 @@ export function render(R, w, view, dt) {
     ctx.globalAlpha = a;
     if (f.kind === 'ring') { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, 4 + (1 - a) * f.r, 0, 6.283); ctx.stroke(); }
     else if (f.kind === 'dot') { ctx.fillStyle = f.color; ctx.fillRect(f.x - 1.5, f.y - 1.5, 3, 3); }
-    else if (f.kind === 'star') { ctx.fillStyle = f.color; star(ctx, f.x, f.y, 3.2); }
-    else if (f.kind === 'heart') { ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(f.x - 1.6, f.y - 1, 2, 0, 6.283); ctx.arc(f.x + 1.6, f.y - 1, 2, 0, 6.283); ctx.moveTo(f.x - 3.5, f.y - 0.3); ctx.lineTo(f.x, f.y + 3.8); ctx.lineTo(f.x + 3.5, f.y - 0.3); ctx.fill(); }
+    else if (f.kind === 'star') { ctx.fillStyle = f.color; star(ctx, f.x, f.y, f.big ? 6 : 3.2); }
+    else if (f.kind === 'heart') { ctx.fillStyle = f.color; const hs = 2.2; ctx.beginPath(); ctx.arc(f.x - 1.6 * hs, f.y - hs, 2 * hs, 0, 6.283); ctx.arc(f.x + 1.6 * hs, f.y - hs, 2 * hs, 0, 6.283); ctx.moveTo(f.x - 3.5 * hs, f.y - 0.3 * hs); ctx.lineTo(f.x, f.y + 3.8 * hs); ctx.lineTo(f.x + 3.5 * hs, f.y - 0.3 * hs); ctx.fill(); }
     else if (f.kind === 'text') { ctx.fillStyle = f.color; ctx.font = 'bold 16px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(f.txt, f.x, f.y - (1 - a) * 24); }
     ctx.globalAlpha = 1;
   }
