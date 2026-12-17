@@ -1,0 +1,17 @@
+# Crowd Rush.io
+
+A browser .io game about growing a crowd. You are one person running through a city: bump into wanderers to recruit them, and they flock behind you. Where two crowds touch, the bigger one wins people over at the edge, so clashes are a tug of war. Bot crowds hunt and flee. Biggest crowd when the 2:30 clock runs out wins.
+
+**Play:** https://zach-shirley.github.io/crowd-rush/
+
+- **Chant:** for 3 s your crowd counts 1.5× in tugs (10 s cooldown) and you walk slower. A smaller crowd that chants at the right moment can flip a clash.
+- **Plazas:** four dashed squares. Hold one with the most people and it sends you a free follower every second.
+- **Absorb:** a leader whose crowd is tiny next to a rival's gets swallowed, crowd and all.
+- Easy / Normal / Hard: 20 / 28 / 36 bots. 17 awards unlock crowd colours, hats and trails.
+- Bots only. No server, no accounts. Saves live in localStorage under `crowd-rush.save`.
+
+Controls: drag anywhere (touch), mouse or WASD (desktop), Space to chant, P/Esc to pause, M to mute.
+
+Plain HTML, CSS and ES modules, with no build step. `node scripts/sim.mjs [easy|normal|hard] [seeds]` runs headless bot rounds for balance and timing.
+
+All rights reserved; source is public to read.

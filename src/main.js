@@ -1,0 +1,317 @@
+import { createWorld, step, standings, respawnPlayer, chant, ROUND, DIFFS, CHANT_CD, CHANT_T } from './sim.js';
+import { createRenderer, render, renderMinimap, addFx, drawHat } from './render.js';
+import * as M from './meta.js';
+import { sfx, unlock, setMuted } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const S = M.load();
+setMuted(S.muted);
+
+const canvas = $('game');
+const R = createRenderer(canvas);
+const mm = $('minimap').getContext('2d');
+let w = null, state = 'menu', paused = false, last = performance.now();
+let hudT = 0, coachT = 0, lastTickSec = -1, roundUnlocks = [];
+const input = { dx: 0, dy: 0, chant: false };
+const keys = new Set();
+let pointer = { type: null, active: false, ox: 0, oy: 0, x: 0, y: 0, id: -1, mx: 0, my: 0, mouseIn: false };
+
+const colorOf = (id) => (M.COLORS.find(c => c.id === id) || M.COLORS[0]);
+function myColor() { return colorOf(S.color); }
+
+// ---------- round lifecycle ----------
+function startRound() {
+  unlock();
+  const c = myColor();
+  w = createWorld({ diff: S.diff, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
+  R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
+  document.documentElement.style.setProperty('--me', c.c);
+  state = 'play'; paused = false; roundUnlocks = []; lastTickSec = -1; coachT = 0;
+  showOnly(null); $('hud').classList.remove('hidden');
+  window.__crowd.w = w;
+}
+function endRound() {
+  state = 'over';
+  const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1, me = w.leaders[0];
+  const final = me.alive ? me.count : 0;
+  S.rounds++; S.totalRecruits += me.stats.recruits; S.seenHelp = true;
+  if (final > (S.best[w.diff] || 0)) S.best[w.diff] = final;
+  if (rank === 1) S.wins[w.diff] = (S.wins[w.diff] || 0) + 1;
+  const got = M.checkEnd(S, w, rank); got.forEach(id => onAch(id, true));
+  M.save(S);
+  sfx.end();
+  $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
+  $('resBig').innerHTML = `${final}<small>people in your crowd · #${rank} of ${st.length} · ${DIFFS[w.diff].label}</small>`;
+  const s = me.stats;
+  $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
+    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], ['Best ' + DIFFS[w.diff].label, S.best[w.diff]]]
+    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  $('resUnlocks').innerHTML = roundUnlocks.map(id => { const a = M.ACHS.find(x => x[0] === id); return `<div>🏅 ${a[1]} · unlocked ${rewardName(a)}</div>`; }).join('');
+  $('hud').classList.add('hidden'); $('toasts').innerHTML = '';
+  showOnly('resultPanel');
+}
+function rewardName(a) {
+  const list = a[3] === 'color' ? M.COLORS : a[3] === 'hat' ? M.HATS : M.TRAILS;
+  const it = list.find(x => x.id === a[4]); return `${it ? it.name : a[4]} ${a[3] === 'color' ? 'colour' : a[3]}`;
+}
+function onAch(id, quiet) {
+  const a = M.ACHS.find(x => x[0] === id); if (!a) return;
+  roundUnlocks.push(id); if (!quiet) toast(`🏅 ${a[1]} · ${rewardName(a)} unlocked`); sfx.ach();
+}
+function toast(msg, cls = '') {
+  const d = document.createElement('div'); d.className = 'toast ' + cls; d.textContent = msg; $('toasts').appendChild(d);
+  setTimeout(() => d.remove(), 3200);
+}
+
+// ---------- main loop ----------
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state === 'play' && !paused) {
+    readInput();
+    const steps = dt > 0.025 ? 2 : 1;
+    for (let k = 0; k < steps; k++) { step(w, dt / steps, w.playerDead ? null : input); handleEvents(); if (w.over) break; }
+    input.chant = false;
+    const got = M.checkLive(S, w); if (got.length) { got.forEach(onAch); M.save(S); }
+    trailFx(dt);
+    if (w.over) endRound();
+  }
+  if (w && (state === 'play' || state === 'over')) {
+    const me = w.leaders[0];
+    const focus = me.alive ? me : (w.captor != null && w.leaders[w.captor].alive ? w.leaders[w.captor] : me);
+    render(R, w, { focus }, state === 'play' && !paused ? dt : 0);
+    if ((hudT -= dt) <= 0) { hudT = 0.15; updateHud(); }
+    updateChantBtn();
+  } else if (state === 'menu') {
+    drawMenuBg(now / 1000);
+  }
+  requestAnimationFrame(frame);
+}
+
+function handleEvents() {
+  const me = w.leaders[0];
+  for (const e of w.events) {
+    switch (e.type) {
+      case 'recruit': sfx.pop(); addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 10, life: 0.35 }, '#fff'); break;
+      case 'plazaPop': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 14, life: 0.5 }, me.color); break;
+      case 'convert':
+        if (e.to === 0) { sfx.convert(); addFx(R, { x: e.x, y: e.y, kind: 'star', life: 0.5, vy: -20 }, me.color); }
+        else { sfx.lose(); addFx(R, { x: e.x, y: e.y, kind: 'dot', life: 0.4 }, w.leaders[e.to].color); }
+        break;
+      case 'chant': if (e.team === 0) sfx.chant(); break;
+      case 'capture': {
+        const cap = w.leaders[e.captor], vic = w.leaders[e.victim];
+        addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 80, life: 0.8 }, cap.color);
+        if (e.captor === 0) { sfx.capture(); addFx(R, { x: e.x, y: e.y - 10, kind: 'text', txt: `+${e.moved + 1} ${vic.name}`, life: 1.2 }, '#ffe08a'); toast(`You absorbed ${vic.name}'s crowd (+${e.moved + 1})`, 'info'); }
+        if (e.victim === 0) { sfx.absorbed(); showDead(cap); }
+        break;
+      }
+      case 'plaza':
+        if (e.owner === 0) { sfx.plaza(); toast('Plaza held: free followers incoming', 'info'); }
+        else if (e.prev === 0) toast('You lost a plaza', 'info');
+        break;
+    }
+  }
+  const secLeft = Math.ceil(ROUND - w.t);
+  if (secLeft <= 10 && secLeft !== lastTickSec && secLeft > 0) { lastTickSec = secLeft; sfx.tick(); }
+}
+
+function trailFx(dt) {
+  const me = w.leaders[0]; if (!me.alive || S.trail === 'none') return;
+  const moving = Math.abs(me.vx) + Math.abs(me.vy) > 40; if (!moving) return;
+  me._tacc = (me._tacc || 0) + dt; if (me._tacc < 0.04) return; me._tacc = 0;
+  const bx = me.x - Math.cos(me.face) * 9, by = me.y - Math.sin(me.face) * 9;
+  if (S.trail === 'dust') addFx(R, { x: bx, y: by, kind: 'ring', r: 8, life: 0.4 }, 'rgba(220,210,190,0.7)');
+  else if (S.trail === 'confetti') addFx(R, { x: bx, y: by, kind: 'dot', life: 0.7, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40 }, `hsl(${(Math.random() * 360) | 0} 90% 65%)`);
+  else if (S.trail === 'stars') addFx(R, { x: bx, y: by, kind: 'star', life: 0.6, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20 }, '#ffe680');
+}
+
+function showDead(cap) {
+  $('deadTitle').textContent = `Absorbed by ${cap.name}!`;
+  $('deadText').textContent = `Your crowd joined theirs. Rejoin with a fresh start: ${Math.ceil(ROUND - w.t)} s left on the clock.`;
+  showOnly('deadPanel');
+}
+
+function updateHud() {
+  const me = w.leaders[0];
+  const left = Math.max(0, ROUND - w.t), m = Math.floor(left / 60), s = Math.floor(left % 60);
+  const tEl = $('timer'); tEl.textContent = `${m}:${String(s).padStart(2, '0')}`; tEl.classList.toggle('low', left <= 15);
+  $('sizeNum').textContent = me.alive ? me.count : 0;
+  const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1;
+  $('myRank').textContent = `#${rank} of ${st.length}`;
+  const top = st.slice(0, 6);
+  let html = top.map((e, i) => `<li class="${e.isPlayer ? 'me' : ''}"><i style="background:${e.color}"></i><span>${i + 1}. ${esc(e.name)}</span><b>${e.count}</b></li>`).join('');
+  if (rank > 6) html += `<li class="sep">⋯</li><li class="me"><i style="background:${me.color}"></i><span>${rank}. ${esc(me.name)}</span><b>${me.alive ? me.count : 0}</b></li>`;
+  $('board').innerHTML = html;
+  renderMinimap(mm, w, 120, 0);
+  coach();
+}
+const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function coach() {
+  const el = $('coach');
+  if (S.rounds >= 2 || !w) { el.classList.add('hidden'); return; }
+  const me = w.leaders[0], t = w.t; let msg = '';
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into grey people to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into grey people to recruit them.';
+  else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
+  else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
+  else if (t < 46) msg = touch ? 'Tap CHANT when crowds clash: you count 1.5× for 3 s.' : 'Press Space to CHANT when crowds clash: you count 1.5× for 3 s.';
+  else if (t < 58) msg = 'Hold a PLAZA (dashed square) to get a free follower every second.';
+  el.textContent = msg; el.classList.toggle('hidden', !msg);
+}
+
+function updateChantBtn() {
+  const me = w.leaders[0], b = $('btnChant'), f = $('chantFill');
+  const ready = me.alive && me.chantCd <= 0;
+  const frac = me.chantT > 0 ? me.chantT / CHANT_T : 1 - me.chantCd / CHANT_CD;
+  f.style.height = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`;
+  b.classList.toggle('cool', !ready && me.chantT <= 0); b.classList.toggle('on', me.chantT > 0);
+}
+
+// ---------- input ----------
+function readInput() {
+  let kx = 0, ky = 0;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) kx--; if (keys.has('KeyD') || keys.has('ArrowRight')) kx++;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) ky--; if (keys.has('KeyS') || keys.has('ArrowDown')) ky++;
+  if (kx || ky) { const d = Math.hypot(kx, ky); input.dx = kx / d; input.dy = ky / d; return; }
+  if (pointer.type === 'touch' || pointer.type === 'pen') {
+    if (!pointer.active) { input.dx = input.dy = 0; return; }
+    const dx = pointer.x - pointer.ox, dy = pointer.y - pointer.oy, d = Math.hypot(dx, dy);
+    if (d < 6) { input.dx = input.dy = 0; return; }
+    const mag = Math.min(1, d / 50); input.dx = dx / d * mag; input.dy = dy / d * mag; return;
+  }
+  if (pointer.type === 'mouse' && pointer.mouseIn && w) {
+    const me = w.leaders[0];
+    const sx = (me.x - R.cam.x) * R.cam.z + R.cw / 2, sy = (me.y - R.cam.y) * R.cam.z + R.ch / 2;
+    const dx = pointer.mx - sx, dy = pointer.my - sy, d = Math.hypot(dx, dy);
+    if (d < 14) { input.dx = input.dy = 0; return; }
+    const mag = Math.min(1, (d - 10) / 110); input.dx = dx / d * mag; input.dy = dy / d * mag; return;
+  }
+  input.dx = input.dy = 0;
+}
+canvas.addEventListener('pointerdown', (e) => {
+  unlock();
+  pointer.type = e.pointerType;
+  if (e.pointerType !== 'mouse') {
+    if (pointer.active) return;
+    pointer.active = true; pointer.id = e.pointerId; pointer.ox = pointer.x = e.clientX; pointer.oy = pointer.y = e.clientY;
+    const st = $('stick'); st.style.left = e.clientX + 'px'; st.style.top = e.clientY + 'px'; st.classList.remove('hidden'); moveKnob();
+  }
+});
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') { pointer.type = 'mouse'; pointer.mx = e.clientX; pointer.my = e.clientY; pointer.mouseIn = true; return; }
+  if (pointer.active && e.pointerId === pointer.id) { pointer.x = e.clientX; pointer.y = e.clientY; moveKnob(); }
+});
+const endTouch = (e) => { if (e.pointerId === pointer.id) { pointer.active = false; pointer.id = -1; $('stick').classList.add('hidden'); } };
+window.addEventListener('pointerup', endTouch); window.addEventListener('pointercancel', endTouch);
+document.addEventListener('mouseleave', () => { pointer.mouseIn = false; });
+function moveKnob() {
+  let dx = pointer.x - pointer.ox, dy = pointer.y - pointer.oy; const d = Math.hypot(dx, dy), m = 40;
+  if (d > m) { dx = dx / d * m; dy = dy / d * m; }
+  $('knob').style.transform = `translate(${dx}px,${dy}px)`;
+}
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement === $('nameIn')) { if (e.key === 'Enter') { $('nameIn').blur(); startFromMenu(); } return; }
+  keys.add(e.code);
+  if (e.code === 'Space') { e.preventDefault(); if (state === 'play' && !paused) input.chant = true; else if (state === 'menu') startFromMenu(); else if (state === 'over') startRound(); }
+  if (e.code === 'Enter') { if (state === 'menu') startFromMenu(); else if (state === 'over') startRound(); else if (state === 'play' && w.playerDead) rejoin(); }
+  if ((e.code === 'KeyP' || e.code === 'Escape') && state === 'play') togglePause();
+  if (e.code === 'KeyM') toggleMute();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !paused && !w.playerDead) togglePause(); });
+window.addEventListener('resize', () => R.resize());
+$('btnChant').addEventListener('pointerdown', (e) => { e.stopPropagation(); unlock(); if (state === 'play' && !paused) input.chant = true; });
+
+// ---------- buttons ----------
+function showOnly(id) {
+  for (const p of ['menu', 'stylePanel', 'awardsPanel', 'helpPanel', 'pausePanel', 'deadPanel', 'resultPanel']) $(p).classList.toggle('hidden', p !== id);
+}
+function togglePause() {
+  if (state !== 'play') return;
+  if (w.playerDead) return;
+  paused = !paused; showOnly(paused ? 'pausePanel' : null);
+}
+function toggleMute() {
+  S.muted = !S.muted; setMuted(S.muted); M.save(S); syncMute();
+}
+function syncMute() {
+  $('btnMute').textContent = S.muted ? '🔇' : '🔊'; $('btnMuteMenu').textContent = `Sound: ${S.muted ? 'off' : 'on'}`;
+}
+function rejoin() { respawnPlayer(w); showOnly(null); }
+function startFromMenu() { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); startRound(); }
+function toMenu() { state = 'menu'; paused = false; $('hud').classList.add('hidden'); refreshMenu(); showOnly('menu'); }
+
+$('btnPlay').onclick = startFromMenu;
+$('btnPause').onclick = togglePause;
+$('btnMute').onclick = toggleMute;
+$('btnMuteMenu').onclick = toggleMute;
+$('btnResume').onclick = togglePause;
+$('btnRestart').onclick = startRound;
+$('btnQuit').onclick = toMenu;
+$('btnRejoin').onclick = rejoin;
+$('btnDeadMenu').onclick = toMenu;
+$('btnAgain').onclick = startRound;
+$('btnResMenu').onclick = toMenu;
+$('btnStyle').onclick = () => { buildStyle(); showOnly('stylePanel'); };
+$('btnAwards').onclick = () => { buildAwards(); showOnly('awardsPanel'); };
+$('btnHelp').onclick = () => showOnly('helpPanel');
+document.querySelectorAll('.close').forEach(b => b.onclick = () => { refreshMenu(); showOnly('menu'); });
+document.querySelectorAll('#diffSeg button').forEach(b => b.onclick = () => { S.diff = b.dataset.d; M.save(S); refreshMenu(); });
+$('nameIn').addEventListener('change', () => { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); });
+
+function refreshMenu() {
+  document.querySelectorAll('#diffSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.diff));
+  const b = S.best[S.diff] || 0, wn = S.wins[S.diff] || 0;
+  $('bestLine').textContent = b ? `Best on ${DIFFS[S.diff].label}: ${b} · wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
+  $('nameIn').value = S.name || '';
+  syncMute();
+  drawPreview($('previewCv'), 200, 90);
+}
+
+function buildStyle() {
+  const mk = (gridId, list, kind) => {
+    const g = $(gridId); g.innerHTML = '';
+    for (const it of list) {
+      const b = document.createElement('button'), ok = M.unlocked(S, kind, it.id);
+      b.className = (S[kind] === it.id ? 'on ' : '') + (ok ? '' : 'locked');
+      b.innerHTML = (kind === 'color' ? `<span class="sw" style="background:${it.c}"></span>` : '') + `<span>${it.name}</span>` + (ok ? '' : '<span class="lk">🔒</span>');
+      b.onclick = () => {
+        if (!ok) { $('lockNote').textContent = '🔒 ' + M.unlockText(kind, it.id); return; }
+        S[kind] = it.id; M.save(S); $('lockNote').textContent = ''; buildStyle();
+      };
+      g.appendChild(b);
+    }
+  };
+  mk('colorGrid', M.COLORS, 'color'); mk('hatGrid', M.HATS, 'hat'); mk('trailGrid', M.TRAILS, 'trail');
+  drawPreview($('stylePrev'), 240, 110);
+}
+function buildAwards() {
+  const n = Object.keys(S.ach).length;
+  $('awardCount').textContent = `${n}/${M.ACHS.length}`;
+  $('awardList').innerHTML = M.ACHS.map(a => `<li class="${S.ach[a[0]] ? 'got' : ''}"><span class="ic">${S.ach[a[0]] ? '🏅' : '🔒'}</span><div><b>${a[1]}</b><em>${a[2]}</em></div><small>${rewardName(a)}</small></li>`).join('');
+}
+
+// preview: your leader with a small crowd
+function drawPreview(cv, W, H) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d'); c.setTransform(dpr * 2, 0, 0, dpr * 2, 0, 0);
+  const col = myColor().c, cx = W / 4, cy = H / 4 + 4;
+  for (let k = 0; k < 16; k++) { const a = k * 2.4, r = 9 + (k % 4) * 4.2; c.fillStyle = col; c.beginPath(); c.arc(cx + Math.cos(a) * r * 1.6, cy + Math.sin(a) * r * 0.7, 3.6, 0, 7); c.fill(); }
+  c.fillStyle = col; c.beginPath(); c.arc(cx, cy, 7.5, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+  drawHat(c, S.hat, cx, cy, 0);
+}
+
+// menu background: a calm attract-mode city
+let bgWorld = null;
+function drawMenuBg(t) {
+  if (!bgWorld) { bgWorld = createWorld({ diff: 'easy', seed: 7, autoPlayer: true }); for (let k = 0; k < 600; k++) step(bgWorld, 1 / 30, null); }
+  step(bgWorld, 1 / 60, null);
+  if (bgWorld.over) bgWorld = null;
+  else render(R, bgWorld, { focus: bgWorld.leaders.reduce((a, b) => (b.alive && b.count > a.count ? b : a), bgWorld.leaders[0]) }, 1 / 60);
+}
+
+window.__crowd = { S, get state() { return state; }, w: null, start: startRound, R, chant: () => w && chant(w, w.leaders[0]) };
+refreshMenu();
+requestAnimationFrame(frame);
