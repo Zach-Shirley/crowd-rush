@@ -3,6 +3,7 @@ import { MAP, BLOCK, PR, CHANT_T } from './sim.js';
 
 const ROOFS = [['#4a3f5c', '#3a3049'], ['#3d5160', '#2f3f4b'], ['#5c4a3f', '#483930'], ['#3f5a4c', '#30463b'], ['#5a3f4e', '#47313d'], ['#4c4c5e', '#3a3a49']];
 const NEUTRAL = '#d8d2c4';
+const AWN = [['#d8324a', '#f2efe6'], ['#2f7fd8', '#f2efe6'], ['#f0a020', '#fff3d6'], ['#2fa86a', '#f2efe6'], ['#8a4fd8', '#f5ecff'], ['#e8506f', '#ffd6e0']];
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -52,24 +53,73 @@ export function render(R, w, view, dt) {
     ctx.fillStyle = '#55525f'; ctx.fillRect(-14, -14, MAP + 28, MAP + 28);
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(-17, -17, MAP + 34, MAP + 34);
   }
-  // asphalt
-  ctx.fillStyle = '#2b2a36'; ctx.fillRect(0, 0, MAP, MAP);
+  const fest = w.map === 'festival';
+  // ground: asphalt city or fairground grass
+  ctx.fillStyle = fest ? '#2c4a33' : '#2b2a36'; ctx.fillRect(0, 0, MAP, MAP);
   if (x0 < 0 || y0 < 0 || x1 > MAP || y1 > MAP) {
     ctx.strokeStyle = '#c9c3b5'; ctx.lineWidth = 2; ctx.setLineDash([3, 9]); ctx.strokeRect(-7, -7, MAP + 14, MAP + 14); ctx.setLineDash([]);
   }
-  // lane dashes
-  ctx.strokeStyle = 'rgba(255,214,120,0.18)'; ctx.lineWidth = 2; ctx.setLineDash([14, 14]); ctx.beginPath();
-  for (let k = 0; k <= MAP; k += BLOCK) {
-    if (k >= x0 && k <= x1) { ctx.moveTo(k, Math.max(0, y0)); ctx.lineTo(k, Math.min(MAP, y1)); }
-    if (k >= y0 && k <= y1) { ctx.moveTo(Math.max(0, x0), k); ctx.lineTo(Math.min(MAP, x1), k); }
+  if (fest) {
+    // dirt paths along the lot lines, with strings of fair lights
+    ctx.strokeStyle = '#5b4b37'; ctx.lineWidth = 46; ctx.beginPath();
+    for (let k = BLOCK; k < MAP; k += BLOCK) {
+      if (k >= x0 - 30 && k <= x1 + 30) { ctx.moveTo(k, Math.max(0, y0)); ctx.lineTo(k, Math.min(MAP, y1)); }
+      if (k >= y0 - 30 && k <= y1 + 30) { ctx.moveTo(Math.max(0, x0), k); ctx.lineTo(Math.min(MAP, x1), k); }
+    }
+    ctx.stroke();
+    const LC = ['#ffd45a', '#ff6f91', '#7fe0ff', '#b6ff7a'];
+    for (let c = 0; c < 4; c++) {
+      ctx.fillStyle = LC[c]; ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 2 + c * 1.6); ctx.beginPath();
+      for (let k = BLOCK; k < MAP; k += BLOCK) {
+        if (k >= x0 && k <= x1) for (let q = Math.max(0, Math.floor(y0 / 30) * 30) + c * 30; q < Math.min(MAP, y1); q += 120) { ctx.moveTo(k - 20 + 2.5, q); ctx.arc(k - 20, q, 2.5, 0, 6.283); }
+        if (k >= y0 && k <= y1) for (let q = Math.max(0, Math.floor(x0 / 30) * 30) + c * 30; q < Math.min(MAP, x1); q += 120) { ctx.moveTo(q + 2.5, k - 20); ctx.arc(q, k - 20, 2.5, 0, 6.283); }
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    // lane dashes
+    ctx.strokeStyle = 'rgba(255,214,120,0.18)'; ctx.lineWidth = 2; ctx.setLineDash([14, 14]); ctx.beginPath();
+    for (let k = 0; k <= MAP; k += BLOCK) {
+      if (k >= x0 && k <= x1) { ctx.moveTo(k, Math.max(0, y0)); ctx.lineTo(k, Math.min(MAP, y1)); }
+      if (k >= y0 && k <= y1) { ctx.moveTo(Math.max(0, x0), k); ctx.lineTo(Math.min(MAP, x1), k); }
+    }
+    ctx.stroke(); ctx.setLineDash([]);
   }
-  ctx.stroke(); ctx.setLineDash([]);
 
   // blocks
   for (const b of w.blocks) {
     if (b.x1 + 10 < x0 || b.x0 - 10 > x1 || b.y1 + 10 < y0 || b.y0 - 10 > y1) continue;
-    ctx.fillStyle = '#3b3a48'; ctx.fillRect(b.x0 - 8, b.y0 - 8, b.x1 - b.x0 + 16, b.y1 - b.y0 + 16); // sidewalk
-    if (b.type === 'bld') {
+    if (!fest) { ctx.fillStyle = '#3b3a48'; ctx.fillRect(b.x0 - 8, b.y0 - 8, b.x1 - b.x0 + 16, b.y1 - b.y0 + 16); } // sidewalk
+    if (b.type === 'stall') {
+      const r = b.rect, cols = AWN[b.hue], wd = r.x1 - r.x0, ht = r.y1 - r.y0;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(r.x0 + 5, r.y0 + 7, wd, ht);
+      ctx.fillStyle = '#6b5440'; ctx.fillRect(r.x0, r.y0 + ht * 0.62, wd, ht * 0.38); // counter
+      const n = Math.max(3, Math.round(wd / 16)), sw = wd / n;
+      for (let k = 0; k < n; k++) { ctx.fillStyle = cols[k & 1]; ctx.fillRect(r.x0 + k * sw, r.y0, sw + 0.5, ht * 0.62); }
+      ctx.fillStyle = cols[0]; for (let k = 0; k < n; k++) { ctx.beginPath(); ctx.arc(r.x0 + k * sw + sw / 2, r.y0 + ht * 0.62, sw / 2, 0, Math.PI); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255,240,200,0.8)'; ctx.fillRect(r.x0 + 6, r.y1 - 8, wd - 12, 3);
+    } else if (b.type === 'lawn') {
+      if (b.trees) for (const [tx, ty, tr] of b.trees) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(tx + 3, ty + 4, tr, 0, 7); ctx.fill();
+        ctx.fillStyle = '#3f8450'; ctx.beginPath(); ctx.arc(tx, ty, tr, 0, 7); ctx.fill(); }
+    } else if (b.type === 'plaza' && fest) {
+      const p = w.plazas[b.plaza], cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+      const oc = p.owner >= 0 ? w.leaders[p.owner].color : 'rgba(255,255,255,0.4)';
+      ctx.fillStyle = b.stage ? '#7a5a3c' : '#3d5e45'; ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      if (b.stage) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let k = b.y0 + 20; k < b.y1; k += 20) { ctx.moveTo(b.x0, k); ctx.lineTo(b.x1, k); } ctx.stroke();
+        ctx.fillStyle = '#2a2233'; ctx.fillRect(cx - 70, b.y0 + 12, 140, 34);
+        for (let k = 0; k < 5; k++) { ctx.fillStyle = `hsla(${(t * 60 + k * 72) % 360} 90% 65% / 0.9)`; ctx.beginPath(); ctx.arc(cx - 56 + k * 28, b.y0 + 29, 6, 0, 6.283); ctx.fill(); }
+      } else {
+        for (let k = 0; k < 12; k++) { ctx.fillStyle = k & 1 ? '#f2efe6' : '#d8324a'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 34, k * 0.5236, (k + 1) * 0.5236); ctx.fill(); }
+      }
+      if (p.owner >= 0) { ctx.globalAlpha = 0.18; ctx.fillStyle = oc; ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = oc; ctx.lineWidth = 5; ctx.setLineDash([18, 10]); ctx.lineDashOffset = -t * 20;
+      ctx.strokeRect(b.x0 + 4, b.y0 + 4, b.x1 - b.x0 - 8, b.y1 - b.y0 - 8); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = 'bold 15px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(b.stage ? 'MAIN STAGE ×2' : 'TENT', cx, b.stage ? b.y1 - 16 : b.y0 + 24);
+    } else if (b.type === 'bld') {
       const r = b.rect, [roof, wall] = ROOFS[b.hue];
       ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(r.x0 + 6, r.y0 + 8, r.x1 - r.x0, r.y1 - r.y0);
       ctx.fillStyle = wall; ctx.fillRect(r.x0, r.y0 + b.h * 0.5, r.x1 - r.x0, r.y1 - r.y0);

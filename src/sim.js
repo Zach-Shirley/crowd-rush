@@ -3,7 +3,7 @@ export const MAP = 3000, BLOCK = 300, STREET = 96, NB = MAP / BLOCK;
 export const ROUND = 150;
 export const DIFFS = {
   easy:   { bots: 20, neutral: 720, cap: 1500, react: 0.55, skill: 0.45, speed: 0.9,  label: 'Easy' },
-  normal: { bots: 28, neutral: 660, cap: 1800, react: 0.3,  skill: 0.7,  speed: 0.97, label: 'Normal' },
+  normal: { bots: 28, neutral: 660, cap: 1800, react: 0.25, skill: 0.76, speed: 1.0,  label: 'Normal' },
   hard:   { bots: 36, neutral: 600, cap: 2100, react: 0.16, skill: 0.95, speed: 1.02, label: 'Hard' },
 };
 export const CHANT_T = 3, CHANT_CD = 10, CHANT_MUL = 1.5;
@@ -45,18 +45,50 @@ function genCity(rng) {
   return blocks;
 }
 
+// Festival: open fairground, one stall per lot (some lots empty), four tent plazas and a central Main Stage
+const FEST_PLAZAS = [2 * NB + 2, 2 * NB + 7, 7 * NB + 2, 7 * NB + 7, 4 * NB + 4];
+function genFestival(rng) {
+  const blocks = [];
+  for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
+    const i = by * NB + bx, bx0 = bx * BLOCK, by0 = by * BLOCK;
+    const b = { bx, by, x0: bx0 + 40, y0: by0 + 40, x1: bx0 + BLOCK - 40, y1: by0 + BLOCK - 40, type: 'lawn', rect: null,
+      hue: (rng() * 6) | 0, h: 0, seed: (rng() * 1e9) | 0 };
+    const pi = FEST_PLAZAS.indexOf(i);
+    if (pi >= 0) {
+      b.type = 'plaza'; b.plaza = pi; b.stage = pi === 4;
+      if (b.stage) { b.x0 = bx0 + 150; b.y0 = by0 + 150; b.x1 = bx0 + 450; b.y1 = by0 + 450; } // spans into neighbours visually; counted via owner block
+    } else if (rng() < 0.72) {
+      b.type = 'stall';
+      const w = 60 + rng() * 90, h = 50 + rng() * 70, cx = bx0 + 40 + rng() * (BLOCK - 80 - w), cy = by0 + 40 + rng() * (BLOCK - 80 - h);
+      b.rect = { x0: cx, y0: cy, x1: cx + w, y1: cy + h };
+    } else {
+      b.trees = []; const n = 2 + (rng() * 4) | 0;
+      for (let k = 0; k < n; k++) b.trees.push([bx0 + 40 + rng() * (BLOCK - 80), by0 + 40 + rng() * (BLOCK - 80), 8 + rng() * 8]);
+    }
+    blocks.push(b);
+  }
+  // the stage covers four lots: clear the stalls under it
+  for (const k of [4 * NB + 5, 5 * NB + 4, 5 * NB + 5]) { const b = blocks[k]; b.type = 'lawn'; b.rect = null; b.trees = null; b.under = true; }
+  return blocks;
+}
+
 export function createWorld(opts = {}) {
   const seed = opts.seed ?? ((Math.random() * 1e9) | 0);
   const rng = mulberry32(seed);
   const diff = DIFFS[opts.diff] ? opts.diff : 'normal';
-  const cfg = DIFFS[diff];
+  const map0 = opts.map === 'festival' ? 'festival' : 'city';
+  // the open fair favours a hunting player (nowhere to hide), so festival bots are sharper
+  const cfg = map0 === 'festival' && diff !== 'hard' ? { ...DIFFS[diff], skill: Math.min(1, DIFFS[diff].skill + 0.15), react: DIFFS[diff].react * 0.75 } : DIFFS[diff];
+  const map = opts.map === 'festival' ? 'festival' : 'city';
+  const blocks = map === 'festival' ? genFestival(rng) : genCity(rng);
   const w = {
-    seed, rng, diff, cfg, t: 0, over: false, blocks: genCity(rng),
+    seed, rng, diff, cfg, map, t: 0, over: false, blocks,
     n: 0, x: new Float32Array(CAP), y: new Float32Array(CAP), vx: new Float32Array(CAP), vy: new Float32Array(CAP),
     team: new Int16Array(CAP), tseq: new Int32Array(CAP), cool: new Float32Array(CAP),
     cellStart: new Int32Array(GW * GW + 1), cellItems: new Int32Array(CAP), cellOf: new Int32Array(CAP),
     leaders: [], events: [], spawnAcc: 0, plazaT: 0,
-    plazas: PLAZA_BLOCKS.map((bi, k) => ({ id: k, block: bi, owner: -1, acc: 0, counts: null })),
+    plazas: blocks.filter(b => b.type === 'plaza').sort((a, b) => a.plaza - b.plaza)
+      .map(b => ({ id: b.plaza, block: b.by * NB + b.bx, owner: -1, acc: 0, counts: null, rate: b.stage ? 0.45 : 0.9, stage: !!b.stage })),
     density: new Int16Array(DG * DG), densT: 0, contact: null, playerDead: false, captor: null, neutrals: 0,
   };
   const names = BOT_NAMES.slice(); for (let i = names.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [names[i], names[j]] = [names[j], names[i]]; }
@@ -64,9 +96,10 @@ export function createWorld(opts = {}) {
   const p = makeLeader(w, 0, opts.name || 'You', opts.playerColor || '#ff5a5f', true);
   p.auto = !!opts.autoPlayer; p.hat = opts.hat || 'none'; p.trailFx = opts.trail || 'none';
   w.leaders.push(p);
-  for (let i = 0; i < cfg.bots; i++) {
+  const nBots = cfg.bots + (map === 'festival' && diff !== 'hard' ? 5 : 0); // the open fair is easier to farm, so it gets a few more rivals
+  for (let i = 0; i < nBots; i++) {
     // spread hues, skip a band around the player colour
-    let hue = (pHue + 30 + (i * 300 / cfg.bots) + rng() * 6) % 360;
+    let hue = (pHue + 30 + (i * 300 / nBots) + rng() * 6) % 360;
     const light = 52 + ((i * 7) % 3) * 8;
     w.leaders.push(makeLeader(w, i + 1, names[i % names.length], `hsl(${hue.toFixed(0)} 75% ${light}%)`, false));
   }
@@ -387,8 +420,8 @@ function plazaStep(w, dt) {
     for (const p of w.plazas) p.counts.fill(0);
     for (let i = 0; i < w.n; i++) {
       const t = w.team[i]; if (t < 0) continue;
-      const px = w.x[i], py = w.y[i]; const bi = ((py / BLOCK) | 0) * NB + ((px / BLOCK) | 0);
-      const b = w.blocks[bi]; if (b && b.type === 'plaza' && px > b.x0 && px < b.x1 && py > b.y0 && py < b.y1) w.plazas[b.plaza].counts[t]++;
+      const px = w.x[i], py = w.y[i];
+      for (const p of w.plazas) { const b = w.blocks[p.block]; if (px > b.x0 && px < b.x1 && py > b.y0 && py < b.y1) { p.counts[t]++; break; } }
     }
     for (const p of w.plazas) {
       let a = -1, av = 0, bv = 0;
@@ -405,7 +438,7 @@ function plazaStep(w, dt) {
     if (p.owner === 0) held++;
     L.stats.plazaT += dt;
     p.acc += dt;
-    if (p.acc >= 0.9) {
+    if (p.acc >= p.rate) {
       p.acc = 0;
       if (w.n < w.cfg.cap + 300) {
         const b = w.blocks[p.block];
@@ -414,7 +447,7 @@ function plazaStep(w, dt) {
       }
     }
   }
-  if (held === w.plazas.length) w.leaders[0].stats.allPlazas = true;
+  if (held >= 4) w.leaders[0].stats.allPlazas = true;
 }
 
 function computeDensity(w) {

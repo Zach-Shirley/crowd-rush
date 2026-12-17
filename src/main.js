@@ -23,7 +23,7 @@ function myColor() { return colorOf(S.color); }
 function startRound() {
   unlock();
   const c = myColor();
-  w = createWorld({ diff: S.diff, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
+  w = createWorld({ diff: S.diff, map: S.map, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
   R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
   document.documentElement.style.setProperty('--me', c.c);
   state = 'play'; paused = false; roundUnlocks = []; lastTickSec = -1; coachT = 0;
@@ -35,16 +35,17 @@ function endRound() {
   const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1, me = w.leaders[0];
   const final = me.alive ? me.count : 0;
   S.rounds++; S.totalRecruits += me.stats.recruits; S.seenHelp = true;
-  if (final > (S.best[w.diff] || 0)) S.best[w.diff] = final;
+  const bk = M.bestKey(w.map, w.diff);
+  if (final > (S.best[bk] || 0)) S.best[bk] = final;
   if (rank === 1) S.wins[w.diff] = (S.wins[w.diff] || 0) + 1;
   const got = M.checkEnd(S, w, rank); got.forEach(id => onAch(id, true));
   M.save(S);
   sfx.end();
   $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
-  $('resBig').innerHTML = `${final}<small>people in your crowd · #${rank} of ${st.length} · ${DIFFS[w.diff].label}</small>`;
+  $('resBig').innerHTML = `${final}<small>people in your crowd · #${rank} of ${st.length} · ${w.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[w.diff].label}</small>`;
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
-    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], ['Best ' + DIFFS[w.diff].label, S.best[w.diff]]]
+    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], ['Best ' + DIFFS[w.diff].label, S.best[bk]]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   $('resUnlocks').innerHTML = roundUnlocks.map(id => { const a = M.ACHS.find(x => x[0] === id); return `<div>🏅 ${a[1]} · unlocked ${rewardName(a)}</div>`; }).join('');
   $('hud').classList.add('hidden'); $('toasts').innerHTML = '';
@@ -157,7 +158,7 @@ function coach() {
   else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
   else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
   else if (t < 46) msg = touch ? 'Tap CHANT when crowds clash: you count 1.5× for 3 s.' : 'Press Space to CHANT when crowds clash: you count 1.5× for 3 s.';
-  else if (t < 58) msg = 'Hold a PLAZA (dashed square) to get a free follower every second.';
+  else if (t < 58) msg = w.map === 'festival' ? 'Hold a TENT or the MAIN STAGE (dashed squares) for free followers. The stage pays double.' : 'Hold a PLAZA (dashed square) to get a free follower every second.';
   el.textContent = msg; el.classList.toggle('hidden', !msg);
 }
 
@@ -259,13 +260,16 @@ $('btnStyle').onclick = () => { buildStyle(); showOnly('stylePanel'); };
 $('btnAwards').onclick = () => { buildAwards(); showOnly('awardsPanel'); };
 $('btnHelp').onclick = () => showOnly('helpPanel');
 document.querySelectorAll('.close').forEach(b => b.onclick = () => { refreshMenu(); showOnly('menu'); });
+document.querySelectorAll('#mapSeg button').forEach(b => b.onclick = () => { S.map = b.dataset.m; M.save(S); refreshMenu(); });
 document.querySelectorAll('#diffSeg button').forEach(b => b.onclick = () => { S.diff = b.dataset.d; M.save(S); refreshMenu(); });
 $('nameIn').addEventListener('change', () => { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); });
 
 function refreshMenu() {
   document.querySelectorAll('#diffSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.diff));
-  const b = S.best[S.diff] || 0, wn = S.wins[S.diff] || 0;
-  $('bestLine').textContent = b ? `Best on ${DIFFS[S.diff].label}: ${b} · wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
+  document.querySelectorAll('#diffSeg button small').forEach(sm => { const d = sm.parentElement.dataset.d; sm.textContent = `${DIFFS[d].bots + (S.map === 'festival' && d !== 'hard' ? 5 : 0)} bots`; });
+  document.querySelectorAll('#mapSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === S.map));
+  const b = S.best[M.bestKey(S.map, S.diff)] || 0, wn = S.wins[S.diff] || 0;
+  $('bestLine').textContent = b ? `Best on ${S.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[S.diff].label}: ${b} · wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
   $('nameIn').value = S.name || '';
   syncMute();
   drawPreview($('previewCv'), 200, 90);

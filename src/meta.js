@@ -34,14 +34,14 @@ export const ACHS = [
   ['conv100', 'Persuader', 'Win over 100 rival members in one round', 'color', 'pink'],
   ['chant', 'Louder Together', 'While smaller, win over 10 rivals by chanting', 'hat', 'party'],
   ['plaza', 'Square Holder', 'Hold plazas for 40 s in one round', 'color', 'crimson'],
-  ['allp', 'Four Corners', 'Hold all four plazas at once', 'hat', 'flower'],
+  ['allp', 'Four Corners', 'Hold four plazas at once', 'hat', 'flower'],
   ['comeback', 'Comeback', 'Get absorbed, then still finish top 3', 'trail', 'dust'],
   ['rounds10', 'Regular', 'Play 10 rounds', 'color', 'ice'],
   ['clean', 'Untouchable', 'Finish a Normal or Hard round without being absorbed', 'hat', 'horns'],
 ];
 
 const DEFAULT = () => ({
-  v: 1, name: '', diff: 'normal', muted: false, color: 'coral', hat: 'none', trail: 'none',
+  v: 1, name: '', diff: 'normal', map: 'city', muted: false, color: 'coral', hat: 'none', trail: 'none',
   best: { easy: 0, normal: 0, hard: 0 }, wins: { easy: 0, normal: 0, hard: 0 }, ach: {}, rounds: 0, totalRecruits: 0, seenHelp: false,
 });
 
@@ -52,10 +52,13 @@ export function load() {
   if (!s || typeof s !== 'object') return d;
   const out = { ...d, ...s, best: { ...d.best, ...(s.best || {}) }, wins: { ...d.wins, ...(s.wins || {}) }, ach: { ...(s.ach || {}) } };
   if (!COLORS.some(c => c.id === out.color)) out.color = 'coral';
+  if (out.map !== 'city' && out.map !== 'festival') out.map = 'city';
   if (!HATS.some(c => c.id === out.hat)) out.hat = 'none';
   if (!TRAILS.some(c => c.id === out.trail)) out.trail = 'none';
   return out;
 }
+// city bests keep the v1 keys (best.easy etc.); festival bests are best['festival:normal']
+export const bestKey = (map, diff) => map === 'festival' ? `festival:${diff}` : diff;
 export function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage full or blocked */ } }
 
 const FREE = { color: ['coral', 'sky', 'lime'], hat: ['none'], trail: ['none'] };

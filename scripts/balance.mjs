@@ -3,6 +3,30 @@
 import { createWorld, step, standings, respawnPlayer, chant } from '../src/sim.js';
 const diffs = process.argv[2] ? process.argv[2].split(',') : ['easy', 'normal', 'hard'];
 const seeds = +(process.argv[3] || 6);
+const style = process.argv[4] || 'gather';      // gather | hunter
+const map = process.argv[5] || 'city';           // city | festival
+// hunter: what a skilled human does: farms wanderers early, then chases crowds it can beat,
+// takes plazas when big, chants to finish a tug it would otherwise lose or stall
+function hunter(w) {
+  const p = w.leaders[0], s = p.count + 1;
+  let threat = null, td = 1e9, prey = null, ps = 0;
+  for (const o of w.leaders) { if (o === p || !o.alive || o.grace > 0) continue; const d = Math.hypot(o.x - p.x, o.y - p.y), os = o.count + 1;
+    if (os > s * 1.15 && d < o.rad + p.rad + 220 && d < td) { td = d; threat = o; }
+    else if (os < s * 0.75 && s > 15 && d < 650) { const sc = os / (d + 100); if (sc > ps) { ps = sc; prey = o; } } }
+  const foe = w.contact[0], fs = foe >= 0 ? w.leaders[foe].count + 1 : 0;
+  const ch = foe >= 0 && p.chantCd <= 0 && (s < fs ? s * 1.5 > fs : s < fs * 1.6);
+  let tx, ty;
+  if (threat && !(ch && s * 1.5 > threat.count + 1)) { tx = p.x + (p.x - threat.x); ty = p.y + (p.y - threat.y); }
+  else if (prey) { tx = prey.x + prey.vx * 0.3; ty = prey.y + prey.vy * 0.3; }
+  else {
+    let bp = null, bd = 1e9;
+    if (s > 40) for (const q of w.plazas) { if (q.owner === 0) continue; const b = w.blocks[q.block], cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, d = Math.hypot(cx - p.x, cy - p.y);
+      const own = q.owner >= 0 ? w.leaders[q.owner].count : 0; if (own < s * 0.8 && d < 700 && d < bd) { bd = d; bp = [cx, cy]; } }
+    if (bp) { tx = bp[0]; ty = bp[1]; } else return brain(w);
+  }
+  const dx = tx - p.x, dy = ty - p.y, m = Math.hypot(dx, dy) || 1;
+  return { dx: dx / m, dy: dy / m, chant: ch };
+}
 function brain(w) {
   const p = w.leaders[0]; let fx = 0, fy = 0;
   for (const o of w.leaders) { if (o === p || !o.alive) continue; const d = Math.hypot(o.x - p.x, o.y - p.y);
@@ -15,10 +39,10 @@ function brain(w) {
 for (const diff of diffs) {
   const ranks = [], ratios = [], tops = [], shares = [], pc = [];
   for (let s = 1; s <= seeds; s++) {
-    const w = createWorld({ seed: s * 7919, diff }); let inp = null, dead = 0, f = 0;
+    const w = createWorld({ seed: s * 7919, diff, map }); let inp = null, dead = 0, f = 0;
     while (!w.over) {
       if (w.playerDead) { dead += 1 / 60; if (dead > 1.5) { respawnPlayer(w); dead = 0; } }
-      if (f++ % 6 === 0 && !w.playerDead) inp = brain(w);
+      if (f++ % 6 === 0 && !w.playerDead) inp = style === 'hunter' ? hunter(w) : brain(w);
       step(w, 1 / 60, w.playerDead ? null : inp); if (inp) inp.chant = false;
     }
     const st = standings(w), tot = st.reduce((a, e) => a + e.count, 0);
@@ -26,5 +50,5 @@ for (const diff of diffs) {
     tops.push(st[0].count); ratios.push(+(st[0].count / Math.max(1, st[1].count)).toFixed(2)); shares.push(Math.round(st[0].count / tot * 100));
   }
   const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
-  console.log(`${diff}: player ranks ${ranks.join(',')} (median ${med(ranks)}), player final ${pc.join(',')} | winner ${tops.join(',')} | top/2nd ${ratios.join(',')} | winner share% ${shares.join(',')}`);
+  console.log(`${map} ${style} ${diff}: player ranks ${ranks.join(',')} (median ${med(ranks)}), player final ${pc.join(',')} | winner ${tops.join(',')} | top/2nd ${ratios.join(',')} | winner share% ${shares.join(',')}`);
 }
