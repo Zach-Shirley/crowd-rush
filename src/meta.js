@@ -66,7 +66,7 @@ export function load() {
   if (!s || typeof s !== 'object') return d;
   const out = { ...d, ...s, best: { ...d.best, ...(s.best || {}) }, wins: { ...d.wins, ...(s.wins || {}) }, ach: { ...(s.ach || {}) } };
   if (!COLORS.some(c => c.id === out.color)) out.color = 'coral';
-  if (out.map !== 'city' && out.map !== 'festival') out.map = 'city';
+  if (!['city', 'festival', 'river'].includes(out.map)) out.map = 'city';
   if (out.mode !== 'ffa' && out.mode !== 'teams') out.mode = 'ffa';
   if (typeof out.teamWins !== 'number') out.teamWins = 0;
   out.daily = { ...d.daily, ...(s.daily && typeof s.daily === 'object' ? s.daily : {}) };
@@ -75,7 +75,8 @@ export function load() {
   return out;
 }
 // city bests keep the v1 keys (best.easy etc.); festival bests are best['festival:normal']; Teams bests are best['teams:city:normal']
-export const bestKey = (map, diff, mode) => mode === 'teams' ? `teams:${map}:${diff}` : map === 'festival' ? `festival:${diff}` : diff;
+export const bestKey = (map, diff, mode) => mode === 'teams' ? `teams:${map}:${diff}` : map !== 'city' ? `${map}:${diff}` : diff;
+export const mapName = (m) => m === 'festival' ? 'Festival' : m === 'river' ? 'Riverside' : 'City';
 export function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage full or blocked */ } }
 
 const FREE = { color: ['coral', 'sky', 'lime'], hat: ['none'], trail: ['none'] };

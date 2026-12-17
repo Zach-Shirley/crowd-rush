@@ -11,7 +11,7 @@ const canvas = $('game');
 const R = createRenderer(canvas);
 const mm = $('minimap').getContext('2d');
 let w = null, state = 'menu', paused = false, last = performance.now();
-let hudT = 0, coachT = 0, shedHintT = 0, teamHintT = 0, plazaToastT = -99, lastTickSec = -1, roundUnlocks = [];
+let hudT = 0, coachT = 0, shedHintT = 0, teamHintT = 0, drainT = 0, drainN = 0, drainWin = 0, drainCd = 0, plazaToastT = -99, lastTickSec = -1, roundUnlocks = [];
 const input = { dx: 0, dy: 0, chant: false };
 const keys = new Set();
 let pointer = { type: null, active: false, ox: 0, oy: 0, x: 0, y: 0, id: -1, mx: 0, my: 0, mouseIn: false };
@@ -31,6 +31,7 @@ function startRound(isDaily = !!daily) {
   R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
   document.documentElement.style.setProperty('--me', c.c);
   state = 'play'; paused = false; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
+  drainT = 0; drainN = 0; drainWin = 0; drainCd = 0;
   teamHintT = cfg.mode === 'teams' && !S.seenTeams ? 8 : 0; if (teamHintT) { S.seenTeams = true; M.save(S); }
   showOnly(null); $('hud').classList.remove('hidden');
   window.__crowd.w = w;
@@ -50,7 +51,7 @@ function endRound() {
   const got = M.checkEnd(S, w, rank, mvp); got.forEach(id => onAch(id, true));
   M.save(S);
   sfx.end();
-  const where = `${daily ? 'Daily · ' : ''}${w.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[w.diff].label}`;
+  const where = `${daily ? 'Daily · ' : ''}${M.mapName(w.map)} ${DIFFS[w.diff].label}`;
   if (ts) {
     const mine = ts[rank - 1];
     $('resTitle').textContent = rank === 1 ? 'Your team wins!' : `Your team placed #${rank} of ${NTEAMS}`;
@@ -62,7 +63,7 @@ function endRound() {
   }
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
-    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], [`Best ${ts ? 'Teams ' : ''}${DIFFS[w.diff].label}`, S.best[bk]]]
+    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], [`Best final ${ts ? '(Teams) ' : ''}${DIFFS[w.diff].label}`, S.best[bk]]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   $('resDaily').classList.toggle('hidden', !dr);
   if (dr) $('resDaily').innerHTML = dr.met ? `📅 Daily goal met${dr.first ? '' : ' (already counted today)'} · 🔥 ${dr.streak}-day streak`
@@ -74,7 +75,8 @@ function endRound() {
 }
 function rewardName(a) {
   const list = a[3] === 'color' ? M.COLORS : a[3] === 'hat' ? M.HATS : M.TRAILS;
-  const it = list.find(x => x.id === a[4]); return `${it ? it.name : a[4]} ${a[3] === 'color' ? 'colour' : a[3]}`;
+  const it = list.find(x => x.id === a[4]), nm = it ? it.name : a[4], kind = a[3] === 'color' ? 'colour' : a[3];
+  return nm.toLowerCase().endsWith(kind) ? nm : `${nm} ${kind}`;
 }
 function onAch(id, quiet) {
   const a = M.ACHS.find(x => x[0] === id); if (!a) return;
@@ -118,7 +120,9 @@ function handleEvents() {
       case 'plazaPop': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 14, life: 0.5 }, me.color); break;
       case 'convert':
         if (e.to === 0) { sfx.convert(); addFx(R, { x: e.x, y: e.y, kind: 'star', life: 0.5, vy: -20 }, me.color); }
-        else { sfx.lose(); addFx(R, { x: e.x, y: e.y, kind: 'dot', life: 0.4 }, w.leaders[e.to].color); }
+        else { sfx.lose(); addFx(R, { x: e.x, y: e.y, kind: 'dot', life: 0.4 }, w.leaders[e.to].color);
+          if (w.t - drainWin > 3) { drainWin = w.t; drainN = 0; }
+          if (++drainN >= 12 && w.t > drainCd) { drainT = 3.5; drainCd = w.t + 15; drainN = 0; } }
         break;
       case 'shed':
       case 'scatter': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 12, life: 0.4 }, 'rgba(216,210,196,0.8)'); break;
@@ -192,7 +196,8 @@ function coach() {
   const me = w.leaders[0], t = w.t; let msg = '';
   if (me.alive && me.count > 350 && !S.seenShed) { S.seenShed = true; M.save(S); shedHintT = 6; }
   if (daily && w.t < 6) { el.textContent = `Daily: the same city and rivals for everyone today. Goal: ${M.dailyGoalText(daily)}.`; el.classList.remove('hidden'); return; }
-  if (teamHintT > 0) { teamHintT -= 0.15; el.textContent = 'Teams: crowds in your colour family are teammates. They never fight you. Gang up on rival teams together.'; el.classList.remove('hidden'); return; }
+  if (teamHintT > 0 && t < 7) { el.textContent = 'Teams: your colour family are teammates. Gang up on the other colours.'; el.classList.remove('hidden'); return; }
+  if (drainT > 0) { drainT -= 0.15; el.textContent = 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -200,7 +205,7 @@ function coach() {
   else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
   else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
   else if (t < 46) msg = touch ? 'Tap CHANT when crowds clash: you count 1.5× for 3 s.' : 'Press Space to CHANT when crowds clash: you count 1.5× for 3 s.';
-  else if (t < 58) msg = w.map === 'festival' ? 'Hold a TENT or the MAIN STAGE (dashed squares) for free followers. The stage pays double.' : 'Hold a PLAZA (dashed square) to get a free follower every second.';
+  else if (t < 58) msg = w.map === 'river' ? 'Hold a PLAZA (dashed square) for free followers. The river can only be crossed on the three bridges.' : w.map === 'festival' ? 'Hold a TENT or the MAIN STAGE (dashed squares) for free followers. The stage pays double.' : 'Hold a PLAZA (dashed square) to get a free follower every second.';
   el.textContent = msg; el.classList.toggle('hidden', !msg);
 }
 
@@ -315,10 +320,10 @@ function refreshMenu() {
   document.querySelectorAll('#mapSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === S.map));
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
   const teams = S.mode === 'teams', b = S.best[M.bestKey(S.map, S.diff, S.mode)] || 0, wn = teams ? S.teamWins : (S.wins[S.diff] || 0);
-  $('bestLine').textContent = b ? `Best on ${teams ? 'Teams ' : ''}${S.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[S.diff].label}: ${b} · ${teams ? 'team ' : ''}wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
+  $('bestLine').textContent = b ? `Best on ${teams ? 'Teams ' : ''}${M.mapName(S.map)} ${DIFFS[S.diff].label}: ${b} · ${teams ? 'team ' : ''}wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
   $('nameIn').value = S.name || '';
   const ds = M.dailySetup(), dd = S.daily, today = dd.day === ds.key, st = M.liveStreak(S);
-  $('dailyTitle').textContent = `📅 Daily: ${ds.map === 'festival' ? 'Festival' : 'City'} ${ds.mode === 'teams' ? 'Teams' : 'free-for-all'}${today && dd.done ? ' ✓' : ''}`;
+  $('dailyTitle').textContent = `📅 Daily: ${M.mapName(ds.map)} ${ds.mode === 'teams' ? 'Teams' : 'free-for-all'}${today && dd.done ? ' ✓' : ''}`;
   $('dailySub').textContent = `${today && dd.done ? 'Done today' : 'Goal: ' + M.dailyGoalText(ds)} · 🔥 ${st}${dd.best > st ? ` (best ${dd.best})` : ''}`;
   syncMute();
   drawPreview($('previewCv'), 200, 90);
@@ -332,7 +337,7 @@ function buildStyle() {
       b.className = (S[kind] === it.id ? 'on ' : '') + (ok ? '' : 'locked');
       b.innerHTML = (kind === 'color' ? `<span class="sw" style="background:${it.rainbow ? 'linear-gradient(90deg,#f55,#fc3,#5d5,#3af,#a6f)' : it.c}"></span>` : '') + `<span>${it.name}</span>` + (ok ? '' : '<span class="lk">🔒</span>');
       b.onclick = () => {
-        if (!ok) { $('lockNote').textContent = '🔒 ' + M.unlockText(kind, it.id); return; }
+        if (!ok) { $('lockNote').textContent = '🔒 ' + M.unlockText(kind, it.id); $('toasts').innerHTML = ''; toast('🔒 ' + M.unlockText(kind, it.id), 'info'); return; }
         S[kind] = it.id; M.save(S); $('lockNote').textContent = ''; buildStyle();
       };
       g.appendChild(b);

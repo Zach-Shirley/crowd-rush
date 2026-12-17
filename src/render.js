@@ -87,8 +87,28 @@ export function render(R, w, view, dt) {
     ctx.stroke(); ctx.setLineDash([]);
   }
 
+  if (w.map === 'river') {
+    // the river, its banks and three bridges
+    ctx.fillStyle = '#4a4757'; ctx.fillRect(1366, 0, 268, MAP);
+    ctx.fillStyle = '#17465a'; ctx.fillRect(1380, 0, 240, MAP);
+    ctx.strokeStyle = 'rgba(140,210,230,0.22)'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let gy = Math.max(0, Math.floor(y0 / 60) * 60); gy < Math.min(MAP, y1); gy += 60) for (let k = 0; k < 3; k++) {
+      const ox = 1400 + k * 72 + ((gy * 7 + k * 31) % 30), oy = gy + ((t * 14 + k * 20) % 60);
+      ctx.moveTo(ox, oy); ctx.quadraticCurveTo(ox + 9, oy - 5, ox + 18, oy);
+    }
+    ctx.stroke();
+    for (const B of [600, 1500, 2400]) {
+      if (B + 60 < y0 || B - 60 > y1) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(1372, B - 44, 256, 100);
+      ctx.fillStyle = '#7a6650'; ctx.fillRect(1366, B - 50, 268, 100);
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 2; ctx.beginPath();
+      for (let k = 1376; k < 1630; k += 16) { ctx.moveTo(k, B - 48); ctx.lineTo(k, B + 48); } ctx.stroke();
+      ctx.fillStyle = '#c9c3b5'; ctx.fillRect(1366, B - 52, 268, 5); ctx.fillRect(1366, B + 47, 268, 5);
+    }
+  }
   // blocks
   for (const b of w.blocks) {
+    if (b.type === 'river') continue;
     if (b.x1 + 10 < x0 || b.x0 - 10 > x1 || b.y1 + 10 < y0 || b.y0 - 10 > y1) continue;
     if (!fest) { ctx.fillStyle = '#3b3a48'; ctx.fillRect(b.x0 - 8, b.y0 - 8, b.x1 - b.x0 + 16, b.y1 - b.y0 + 16); } // sidewalk
     if (b.type === 'stall') {
@@ -277,7 +297,9 @@ export function renderMinimap(mctx, w, size, meId) {
   mctx.clearRect(0, 0, size, size);
   mctx.fillStyle = 'rgba(20,19,28,0.78)'; mctx.fillRect(0, 0, size, size);
   mctx.fillStyle = 'rgba(255,255,255,0.07)';
-  for (const b of w.blocks) if (b.rect) mctx.fillRect(b.rect.x0 * s, b.rect.y0 * s, (b.rect.x1 - b.rect.x0) * s, (b.rect.y1 - b.rect.y0) * s);
+  for (const b of w.blocks) if (b.rect && b.type !== 'river') mctx.fillRect(b.rect.x0 * s, b.rect.y0 * s, (b.rect.x1 - b.rect.x0) * s, (b.rect.y1 - b.rect.y0) * s);
+  if (w.map === 'river') { mctx.fillStyle = 'rgba(80,170,220,0.45)'; mctx.fillRect(1380 * s, 0, 240 * s, size);
+    mctx.fillStyle = 'rgba(200,180,150,0.8)'; for (const B of [600, 1500, 2400]) mctx.fillRect(1370 * s, (B - 48) * s, 260 * s, 96 * s); }
   for (const p of w.plazas) { const b = w.blocks[p.block]; mctx.strokeStyle = p.owner >= 0 ? w.leaders[p.owner].color : 'rgba(255,255,255,0.4)'; mctx.lineWidth = 1.5;
     mctx.strokeRect(b.x0 * s, b.y0 * s, (b.x1 - b.x0) * s, (b.y1 - b.y0) * s); }
   for (const L of w.leaders) {

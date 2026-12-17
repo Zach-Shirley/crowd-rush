@@ -47,6 +47,28 @@ function genCity(rng) {
   return blocks;
 }
 
+// Riverside: the city with a river down the middle; three bridges are the only way across
+export const RIVER_X0 = 1380, RIVER_X1 = 1620, RIVER_MID = 1500, BRIDGES = [600, 1500, 2400], BRIDGE_HALF = 48;
+function genRiver(rng) {
+  const blocks = genCity(rng);
+  for (let by = 0; by < NB; by++) for (const bx of [4, 5]) {
+    const b = blocks[by * NB + bx], top = by * BLOCK, bot = top + BLOCK;
+    b.type = 'river'; b.trees = null; b.split = null;
+    const y0 = BRIDGES.includes(top) ? top + BRIDGE_HALF : top, y1 = BRIDGES.includes(bot) ? bot - BRIDGE_HALF : bot;
+    b.rect = bx === 4 ? { x0: RIVER_X0, y0, x1: RIVER_MID + 1, y1 } : { x0: RIVER_MID - 1, y0, x1: RIVER_X1, y1 };
+  }
+  return blocks;
+}
+// bots route via the nearest useful bridge when their target is across the river
+function riverRoute(w, L, tx, ty) {
+  if (w.map !== 'river' || (L.x < RIVER_MID) === (tx < RIVER_MID)) return null;
+  let B = BRIDGES[0], bc = 1e9;
+  for (const y of BRIDGES) { const c = Math.abs(L.y - y) + Math.abs(ty - y); if (c < bc) { bc = c; B = y; } }
+  const left = L.x < RIVER_MID;
+  if (Math.abs(L.y - B) > 30) return [left ? RIVER_X0 - 50 : RIVER_X1 + 50, B];
+  return [left ? RIVER_X1 + 70 : RIVER_X0 - 70, B];
+}
+
 // Festival: open fairground, one stall per lot (some lots empty), four tent plazas and a central Main Stage
 const FEST_PLAZAS = [2 * NB + 2, 2 * NB + 7, 7 * NB + 2, 7 * NB + 7, 4 * NB + 4];
 function genFestival(rng) {
@@ -81,9 +103,9 @@ export function createWorld(opts = {}) {
   const map0 = opts.map === 'festival' ? 'festival' : 'city';
   // the open fair favours a hunting player (nowhere to hide), so festival bots are sharper
   const cfg = map0 === 'festival' && diff !== 'hard' ? { ...DIFFS[diff], skill: Math.min(1, DIFFS[diff].skill + 0.15), react: DIFFS[diff].react * 0.75 } : DIFFS[diff];
-  const map = opts.map === 'festival' ? 'festival' : 'city';
+  const map = opts.map === 'festival' || opts.map === 'river' ? opts.map : 'city';
   const mode = opts.mode === 'teams' ? 'teams' : 'ffa';
-  const blocks = map === 'festival' ? genFestival(rng) : genCity(rng);
+  const blocks = map === 'festival' ? genFestival(rng) : map === 'river' ? genRiver(rng) : genCity(rng);
   const w = {
     seed, rng, diff, cfg, map, mode, t: 0, over: false, blocks,
     n: 0, x: new Float32Array(CAP), y: new Float32Array(CAP), vx: new Float32Array(CAP), vy: new Float32Array(CAP),
@@ -233,7 +255,8 @@ export function step(w, dt, input) {
       if (input) { dx = input.dx; dy = input.dy; mag = Math.min(1, Math.hypot(dx, dy)); if (input.chant) chant(w, L); }
     } else {
       botThink(w, L, dt);
-      dx = L.ai.tx - L.x; dy = L.ai.ty - L.y; const d = Math.hypot(dx, dy); mag = d < 8 ? 0 : Math.min(1, d / 40);
+      const rt = riverRoute(w, L, L.ai.tx, L.ai.ty);
+      dx = (rt ? rt[0] : L.ai.tx) - L.x; dy = (rt ? rt[1] : L.ai.ty) - L.y; const d = Math.hypot(dx, dy); mag = d < 8 ? 0 : Math.min(1, d / 40);
       if (mag > 0) { const s = steer(w, L, dx / d, dy / d); dx = s[0]; dy = s[1]; }
     }
     const dl = Math.hypot(dx, dy);
