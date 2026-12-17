@@ -113,11 +113,15 @@ export function checkLive(s, w) {
 }
 // ---------- Daily: one seeded round per local day, same city and rivals for everyone; meet the goal on consecutive days for a streak
 const SETUPS = [['city', 'ffa'], ['festival', 'teams'], ['festival', 'ffa'], ['city', 'teams']];
+// from 2026-12-18 Riverside joins: a six-day cycle (days before keep the old four-day cycle)
+const SETUPS6 = [['festival', 'teams'], ['river', 'ffa'], ['city', 'teams'], ['festival', 'ffa'], ['river', 'teams'], ['city', 'ffa']];
+const SIX_FROM = '2026-12-18';
 const pad = (n) => String(n).padStart(2, '0');
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const dayNum = (key) => { const [y, m, dd] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, dd) / 864e5); };
 export function dailySetup(key = dayKey()) {
-  const n = dayNum(key), [map, mode] = SETUPS[((n % 4) + 4) % 4];
+  const n = dayNum(key), d6 = n - dayNum(SIX_FROM);
+  const [map, mode] = d6 >= 0 ? SETUPS6[d6 % 6] : SETUPS[((n % 4) + 4) % 4];
   let h = 2166136261; for (const ch of 'crowd-rush:' + key) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
   return { key, seed: h >>> 0, map, mode, diff: 'normal', goal: mode === 'teams' ? 1 : 3 };
 }

@@ -117,3 +117,8 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
   #board.teams { padding: 4px 7px; }
   #board.teams li span { max-width: 62px; }
 }
+
+.nameWrap { position: relative; display: flex; }
+.nameWrap #nameIn { flex: 1; min-width: 0; padding-right: 46px; padding-left: 46px; }
+#nameCount { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 11px; opacity: .55; pointer-events: none; font-variant-numeric: tabular-nums; }
+#nameCount.full { color: #ffc93c; opacity: 1; }

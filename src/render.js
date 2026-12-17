@@ -250,13 +250,22 @@ export function render(R, w, view, dt) {
   ctx.textAlign = 'center'; ctx.font = '600 12px system-ui,sans-serif';
   for (const ld of L) {
     if (!ld.alive || ld.x < x0 || ld.x > x1 || ld.y < y0 || ld.y > y1) continue;
-    const sx = (ld.x - cam.x) * cam.z + R.cw / 2, sy = (ld.y - cam.y) * cam.z + R.ch / 2 - Math.max(16, 14 * cam.z) - 6;
-    const label = `${ld.name} ${ld.count}`;
-    ctx.fillStyle = 'rgba(10,10,16,0.55)'; const tw = ctx.measureText(label).width + 10;
+    const sx = (ld.x - cam.x) * cam.z + R.cw / 2, ly = (ld.y - cam.y) * cam.z + R.ch / 2, off = Math.max(16, 14 * cam.z);
+    const label = `${ld.name} ${ld.count}`, tw = ctx.measureText(label).width + 10;
+    // keep tags out from under the HUD (buttons, leaderboard, minimap): flip below the leader, else skip
+    let sy = ly - off - 6;
+    if (hitsHud(R, sx - tw / 2, sy - 12, tw, 19)) { sy = ly + off + 16; if (hitsHud(R, sx - tw / 2, sy - 12, tw, 19)) continue; }
+    ctx.fillStyle = 'rgba(10,10,16,0.55)';
     ctx.fillRect(sx - tw / 2, sy - 12, tw, 16);
     if (w.mode === 'teams') { ctx.fillStyle = w.teams[ld.side].color; ctx.fillRect(sx - tw / 2, sy + 4, tw, 3); }
     ctx.fillStyle = ld.isPlayer ? '#fff' : '#e8e4ff'; ctx.fillText(label, sx, sy);
   }
+}
+
+function hitsHud(R, x, y, w, h) {
+  if (!R.avoid) return false;
+  for (const a of R.avoid) if (x < a[2] && x + w > a[0] && y < a[3] && y + h > a[1]) return true;
+  return false;
 }
 
 function botHat(ld) { return ['none', 'none', 'cap', 'none', 'party', 'none', 'tophat', 'none', 'flower'][ld.id % 9]; }

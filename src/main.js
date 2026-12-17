@@ -186,6 +186,7 @@ function updateHud() {
     $('board').innerHTML = html;
   }
   renderMinimap(mm, w, 120, 0);
+  R.avoid = ['btnMute', 'btnPause', 'board', 'topLeft', 'btnChant'].map(id => { const r = $(id).getBoundingClientRect(); return [r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]; });
   coach();
 }
 const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -290,7 +291,7 @@ function syncMute() {
 }
 function rejoin() { respawnPlayer(w); showOnly(null); }
 function startFromMenu(isDaily = false) { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); startRound(isDaily); }
-function toMenu() { state = 'menu'; paused = false; $('hud').classList.add('hidden'); refreshMenu(); showOnly('menu'); }
+function toMenu() { R.avoid = null; state = 'menu'; paused = false; $('hud').classList.add('hidden'); refreshMenu(); showOnly('menu'); }
 
 $('btnPlay').onclick = () => startFromMenu(false);
 $('btnDaily').onclick = () => startFromMenu(true);
@@ -312,6 +313,8 @@ document.querySelectorAll('#mapSeg button').forEach(b => b.onclick = () => { S.m
 document.querySelectorAll('#diffSeg button').forEach(b => b.onclick = () => { S.diff = b.dataset.d; M.save(S); refreshMenu(); });
 document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; M.save(S); refreshMenu(); });
 $('nameIn').addEventListener('change', () => { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); });
+const nameCount = () => { const n = $('nameIn').value.length; $('nameCount').textContent = `${n}/12`; $('nameCount').classList.toggle('full', n >= 12); };
+$('nameIn').addEventListener('input', nameCount);
 
 function refreshMenu() {
   document.querySelectorAll('#diffSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === S.diff));
@@ -321,7 +324,7 @@ function refreshMenu() {
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
   const teams = S.mode === 'teams', b = S.best[M.bestKey(S.map, S.diff, S.mode)] || 0, wn = teams ? S.teamWins : (S.wins[S.diff] || 0);
   $('bestLine').textContent = b ? `Best on ${teams ? 'Teams ' : ''}${M.mapName(S.map)} ${DIFFS[S.diff].label}: ${b} · ${teams ? 'team ' : ''}wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
-  $('nameIn').value = S.name || '';
+  $('nameIn').value = S.name || ''; nameCount();
   const ds = M.dailySetup(), dd = S.daily, today = dd.day === ds.key, st = M.liveStreak(S);
   $('dailyTitle').textContent = `📅 Daily: ${M.mapName(ds.map)} ${ds.mode === 'teams' ? 'Teams' : 'free-for-all'}${today && dd.done ? ' ✓' : ''}`;
   $('dailySub').textContent = `${today && dd.done ? 'Done today' : 'Goal: ' + M.dailyGoalText(ds)} · 🔥 ${st}${dd.best > st ? ` (best ${dd.best})` : ''}`;
