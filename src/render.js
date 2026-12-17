@@ -264,6 +264,8 @@ export function drawHat(ctx, hat, x, y, t) {
     case 'wizard': ctx.fillStyle = '#4b3aa8'; ctx.beginPath(); ctx.ellipse(x, y - 5, 9, 2.6, 0, 0, 6.283); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x - 6, y - 5); ctx.lineTo(x + 6, y - 5); ctx.lineTo(x + 3 + Math.sin(t * 2) * 1.5, y - 20); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#ffe680'; star(ctx, x + 0.5, y - 11, 2.4); break;
+    case 'beanie': ctx.fillStyle = '#3d7be0'; ctx.beginPath(); ctx.arc(x, y - 3, 7, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#e8e4f0'; ctx.fillRect(x - 7.5, y - 4.5, 15, 3); ctx.beginPath(); ctx.arc(x, y - 11, 2.6, 0, 6.283); ctx.fill(); break;
     case 'headphones': ctx.strokeStyle = '#e8e4f0'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(x, y - 1, 8, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
       ctx.fillStyle = '#ff4f7a'; ctx.fillRect(x - 10, y - 4, 4, 7); ctx.fillRect(x + 6, y - 4, 4, 7); break;
   }

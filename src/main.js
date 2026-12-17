@@ -21,14 +21,17 @@ function myColor() { return colorOf(S.color); }
 let rainbow = false;
 
 // ---------- round lifecycle ----------
-function startRound() {
+let daily = null; // the Daily setup when this round is the Daily
+function startRound(isDaily = !!daily) {
   unlock();
+  daily = isDaily ? M.dailySetup() : null;
   const c = myColor(); rainbow = !!c.rainbow;
-  w = createWorld({ diff: S.diff, map: S.map, mode: S.mode, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
+  const cfg = daily || { diff: S.diff, map: S.map, mode: S.mode };
+  w = createWorld({ seed: daily ? daily.seed : undefined, diff: cfg.diff, map: cfg.map, mode: cfg.mode, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
   R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
   document.documentElement.style.setProperty('--me', c.c);
   state = 'play'; paused = false; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
-  teamHintT = S.mode === 'teams' && !S.seenTeams ? 8 : 0; if (teamHintT) { S.seenTeams = true; M.save(S); }
+  teamHintT = cfg.mode === 'teams' && !S.seenTeams ? 8 : 0; if (teamHintT) { S.seenTeams = true; M.save(S); }
   showOnly(null); $('hud').classList.remove('hidden');
   window.__crowd.w = w;
 }
@@ -43,10 +46,11 @@ function endRound() {
   const bk = M.bestKey(w.map, w.diff, w.mode);
   if (final > (S.best[bk] || 0)) S.best[bk] = final;
   if (rank === 1) { if (ts) S.teamWins++; else S.wins[w.diff] = (S.wins[w.diff] || 0) + 1; }
+  const dr = daily ? M.recordDaily(S, daily, rank, final) : null;
   const got = M.checkEnd(S, w, rank, mvp); got.forEach(id => onAch(id, true));
   M.save(S);
   sfx.end();
-  const where = `${w.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[w.diff].label}`;
+  const where = `${daily ? 'Daily · ' : ''}${w.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[w.diff].label}`;
   if (ts) {
     const mine = ts[rank - 1];
     $('resTitle').textContent = rank === 1 ? 'Your team wins!' : `Your team placed #${rank} of ${NTEAMS}`;
@@ -60,6 +64,10 @@ function endRound() {
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
     ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], [`Best ${ts ? 'Teams ' : ''}${DIFFS[w.diff].label}`, S.best[bk]]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  $('resDaily').classList.toggle('hidden', !dr);
+  if (dr) $('resDaily').innerHTML = dr.met ? `📅 Daily goal met${dr.first ? '' : ' (already counted today)'} · 🔥 ${dr.streak}-day streak`
+    : `📅 Daily goal: ${M.dailyGoalText(daily)}. Not this time: try again, unlimited tries today. 🔥 ${dr.streak}`;
+  $('btnAgain').textContent = daily ? 'Retry Daily' : 'Play again';
   $('resUnlocks').innerHTML = roundUnlocks.map(id => { const a = M.ACHS.find(x => x[0] === id); return `<div>🏅 ${a[1]} · unlocked ${rewardName(a)}</div>`; }).join('');
   $('hud').classList.add('hidden'); $('toasts').innerHTML = '';
   showOnly('resultPanel');
@@ -160,11 +168,12 @@ function updateHud() {
   if (ts) {
     const tr = ts.findIndex(e => e.isMine) + 1;
     $('myRank').textContent = `Team #${tr} of ${NTEAMS}`;
-    let html = ts.map((e, i) => `<li class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i><span>${i + 1}. ${esc(e.name)}</span><b>${e.count}</b></li>`).join('');
+    let html = ts.map((e, i) => `<li class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i><span>${i + 1}. ${e.isMine ? 'Yours' : esc(e.name)}</span><b>${e.count}</b></li>`).join('');
     const mates = w.leaders.filter(L => L.side === 0 && L.alive).sort((a, b) => b.count - a.count).slice(0, 3);
-    html += `<li class="sep">your team</li>` + mates.map(L => `<li class="${L.isPlayer ? 'me' : ''} mate"><i style="background:${L.color}"></i><span>${esc(L.name)}</span><b>${L.count}</b></li>`).join('');
-    $('board').innerHTML = html;
+    html += `<li class="sep tsep">your team</li>` + mates.map(L => `<li class="${L.isPlayer ? 'me' : ''} mate"><i style="background:${L.color}"></i><span>${esc(L.name)}</span><b>${L.count}</b></li>`).join('');
+    $('board').innerHTML = html; $('board').classList.add('teams');
   } else {
+    $('board').classList.remove('teams');
     const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1;
     $('myRank').textContent = `#${rank} of ${st.length}`;
     const top = st.slice(0, 6);
@@ -182,6 +191,7 @@ function coach() {
   if (!w) { el.classList.add('hidden'); return; }
   const me = w.leaders[0], t = w.t; let msg = '';
   if (me.alive && me.count > 350 && !S.seenShed) { S.seenShed = true; M.save(S); shedHintT = 6; }
+  if (daily && w.t < 6) { el.textContent = `Daily: the same city and rivals for everyone today. Goal: ${M.dailyGoalText(daily)}.`; el.classList.remove('hidden'); return; }
   if (teamHintT > 0) { teamHintT -= 0.15; el.textContent = 'Teams: crowds in your colour family are teammates. They never fight you. Gang up on rival teams together.'; el.classList.remove('hidden'); return; }
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
@@ -274,19 +284,20 @@ function syncMute() {
   $('btnMute').textContent = S.muted ? '🔇' : '🔊'; $('btnMuteMenu').textContent = `Sound: ${S.muted ? 'off' : 'on'}`;
 }
 function rejoin() { respawnPlayer(w); showOnly(null); }
-function startFromMenu() { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); startRound(); }
+function startFromMenu(isDaily = false) { S.name = $('nameIn').value.trim().slice(0, 12); M.save(S); startRound(isDaily); }
 function toMenu() { state = 'menu'; paused = false; $('hud').classList.add('hidden'); refreshMenu(); showOnly('menu'); }
 
-$('btnPlay').onclick = startFromMenu;
+$('btnPlay').onclick = () => startFromMenu(false);
+$('btnDaily').onclick = () => startFromMenu(true);
 $('btnPause').onclick = togglePause;
 $('btnMute').onclick = toggleMute;
 $('btnMuteMenu').onclick = toggleMute;
 $('btnResume').onclick = togglePause;
-$('btnRestart').onclick = startRound;
+$('btnRestart').onclick = () => startRound();
 $('btnQuit').onclick = toMenu;
 $('btnRejoin').onclick = rejoin;
 $('btnDeadMenu').onclick = toMenu;
-$('btnAgain').onclick = startRound;
+$('btnAgain').onclick = () => startRound();
 $('btnResMenu').onclick = toMenu;
 $('btnStyle').onclick = () => { buildStyle(); showOnly('stylePanel'); };
 $('btnAwards').onclick = () => { buildAwards(); showOnly('awardsPanel'); };
@@ -306,6 +317,9 @@ function refreshMenu() {
   const teams = S.mode === 'teams', b = S.best[M.bestKey(S.map, S.diff, S.mode)] || 0, wn = teams ? S.teamWins : (S.wins[S.diff] || 0);
   $('bestLine').textContent = b ? `Best on ${teams ? 'Teams ' : ''}${S.map === 'festival' ? 'Festival' : 'City'} ${DIFFS[S.diff].label}: ${b} · ${teams ? 'team ' : ''}wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
   $('nameIn').value = S.name || '';
+  const ds = M.dailySetup(), dd = S.daily, today = dd.day === ds.key, st = M.liveStreak(S);
+  $('dailyTitle').textContent = `📅 Daily: ${ds.map === 'festival' ? 'Festival' : 'City'} ${ds.mode === 'teams' ? 'Teams' : 'free-for-all'}${today && dd.done ? ' ✓' : ''}`;
+  $('dailySub').textContent = `${today && dd.done ? 'Done today' : 'Goal: ' + M.dailyGoalText(ds)} · 🔥 ${st}${dd.best > st ? ` (best ${dd.best})` : ''}`;
   syncMute();
   drawPreview($('previewCv'), 200, 90);
 }
@@ -352,6 +366,6 @@ function drawMenuBg(t) {
   else render(R, bgWorld, { focus: bgWorld.leaders.reduce((a, b) => (b.alive && b.count > a.count ? b : a), bgWorld.leaders[0]) }, 1 / 60);
 }
 
-window.__crowd = { S, get state() { return state; }, w: null, start: startRound, R, chant: () => w && chant(w, w.leaders[0]) };
+window.__crowd = { S, get state() { return state; }, w: null, start: startRound, R, M, chant: () => w && chant(w, w.leaders[0]) };
 refreshMenu();
 requestAnimationFrame(frame);

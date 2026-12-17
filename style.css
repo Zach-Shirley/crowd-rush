@@ -106,3 +106,11 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
 .resTeams span { display: inline-flex; align-items: center; gap: 5px; }
 .resTeams span.me { font-weight: 700; }
 .resTeams i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+#btnDaily { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 8px; background: #2c2a1e; box-shadow: inset 0 0 0 1.5px #ffc93c66; }
+#btnDaily small { font-size: 11.5px; opacity: .8; font-weight: 400; }
+#resDaily { text-align: center; background: #2c2a1e; border: 1px solid #ffc93c55; border-radius: 10px; padding: 7px 10px; font-size: 14px; }
+@media (max-width: 520px) {
+  #board.teams li.tsep, #board.teams li.mate { display: none; }
+  #board.teams { padding: 4px 7px; }
+  #board.teams li span { max-width: 62px; }
+}

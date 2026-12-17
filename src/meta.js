@@ -13,12 +13,13 @@ export const COLORS = [
   { id: 'crimson', name: 'Crimson', c: '#e0263f', hue: 352 },
   { id: 'ice', name: 'Ice', c: '#bfefff', hue: 195 },
   { id: 'teal', name: 'Teal', c: '#16b8a6', hue: 174 },
+  { id: 'sunset', name: 'Sunset', c: '#ff7e5f', hue: 12 },
   { id: 'rainbow', name: 'Rainbow', c: '#ff5a5f', hue: 0, rainbow: true }, // cycles in free-for-all; Teams uses the base colour
 ];
 export const HATS = [
   { id: 'none', name: 'Bare' }, { id: 'cap', name: 'Cap' }, { id: 'party', name: 'Party hat' }, { id: 'tophat', name: 'Top hat' },
   { id: 'flower', name: 'Flower' }, { id: 'horns', name: 'Horns' }, { id: 'halo', name: 'Halo' }, { id: 'crown', name: 'Crown' },
-  { id: 'wizard', name: 'Wizard hat' }, { id: 'headphones', name: 'Headset' },
+  { id: 'wizard', name: 'Wizard hat' }, { id: 'beanie', name: 'Beanie' }, { id: 'headphones', name: 'Headset' },
 ];
 export const TRAILS = [{ id: 'none', name: 'None' }, { id: 'dust', name: 'Dust' }, { id: 'confetti', name: 'Confetti' }, { id: 'stars', name: 'Stars' }, { id: 'hearts', name: 'Hearts' },
   { id: 'notes', name: 'Notes' }, { id: 'bubbles', name: 'Bubbles' }];
@@ -48,12 +49,14 @@ export const ACHS = [
   ['teamCap', 'Backup Band', 'Absorb 3 rival leaders in one Teams round', 'color', 'teal'],
   ['festWin', 'Festival Favourite', 'Finish 1st in a free-for-all on the Festival map', 'hat', 'headphones'],
   ['conv300', 'Silver Tongue', 'Win over 300 rival members in one round', 'trail', 'bubbles'],
+  ['daily1', 'Daily Paper', 'Meet the Daily goal', 'hat', 'beanie'],
+  ['streak5', 'On a Roll', 'Reach a 5-day Daily streak', 'color', 'sunset'],
   ['collector', 'Collector', 'Earn 15 other awards', 'color', 'rainbow'],
 ];
 
 const DEFAULT = () => ({
   v: 1, name: '', diff: 'normal', map: 'city', mode: 'ffa', muted: false, color: 'coral', hat: 'none', trail: 'none',
-  best: { easy: 0, normal: 0, hard: 0 }, wins: { easy: 0, normal: 0, hard: 0 }, teamWins: 0, ach: {}, rounds: 0, totalRecruits: 0, seenHelp: false,
+  best: { easy: 0, normal: 0, hard: 0 }, wins: { easy: 0, normal: 0, hard: 0 }, teamWins: 0, daily: { last: '', streak: 0, best: 0, day: '', tries: 0, top: 0, done: false }, ach: {}, rounds: 0, totalRecruits: 0, seenHelp: false,
 });
 
 export function load() {
@@ -66,6 +69,7 @@ export function load() {
   if (out.map !== 'city' && out.map !== 'festival') out.map = 'city';
   if (out.mode !== 'ffa' && out.mode !== 'teams') out.mode = 'ffa';
   if (typeof out.teamWins !== 'number') out.teamWins = 0;
+  out.daily = { ...d.daily, ...(s.daily && typeof s.daily === 'object' ? s.daily : {}) };
   if (!HATS.some(c => c.id === out.hat)) out.hat = 'none';
   if (!TRAILS.some(c => c.id === out.trail)) out.trail = 'none';
   return out;
@@ -106,6 +110,37 @@ export function checkLive(s, w) {
   collector(s, give);
   return got;
 }
+// ---------- Daily: one seeded round per local day, same city and rivals for everyone; meet the goal on consecutive days for a streak
+const SETUPS = [['city', 'ffa'], ['festival', 'teams'], ['festival', 'ffa'], ['city', 'teams']];
+const pad = (n) => String(n).padStart(2, '0');
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayNum = (key) => { const [y, m, dd] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, dd) / 864e5); };
+export function dailySetup(key = dayKey()) {
+  const n = dayNum(key), [map, mode] = SETUPS[((n % 4) + 4) % 4];
+  let h = 2166136261; for (const ch of 'crowd-rush:' + key) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return { key, seed: h >>> 0, map, mode, diff: 'normal', goal: mode === 'teams' ? 1 : 3 };
+}
+export const dailyGoalText = (ds) => ds.mode === 'teams' ? 'your team finishes 1st' : 'finish in the top 3';
+// streak counts only if the last goal day was today or yesterday
+export function liveStreak(s, key = dayKey()) {
+  const dd = s.daily; if (!dd.last) return 0;
+  const gap = dayNum(key) - dayNum(dd.last); return gap <= 1 ? dd.streak : 0;
+}
+// call at the end of every Daily round; returns {met, first, streak}
+export function recordDaily(s, ds, rank, final) {
+  const dd = s.daily;
+  if (dd.day !== ds.key) { dd.day = ds.key; dd.tries = 0; dd.top = 0; dd.done = false; }
+  dd.tries++; dd.top = Math.max(dd.top, final);
+  const met = rank <= ds.goal; let first = false;
+  if (met && !dd.done) {
+    first = true; dd.done = true;
+    const gap = dd.last ? dayNum(ds.key) - dayNum(dd.last) : 99;
+    dd.streak = gap === 1 ? dd.streak + 1 : gap === 0 ? dd.streak : 1;
+    dd.last = ds.key; dd.best = Math.max(dd.best, dd.streak);
+  }
+  return { met, first, streak: liveStreak(s, ds.key) };
+}
+
 const collector = (s, give) => { if (Object.keys(s.ach).filter(k => k !== 'collector').length >= 15) give('collector'); };
 // rank is your crowd's place in free-for-all, your team's place in Teams; mvp = you ended as your team's biggest crowd
 export function checkEnd(s, w, rank, mvp) {
@@ -121,6 +156,8 @@ export function checkEnd(s, w, rank, mvp) {
   }
   if (s.rounds >= 10) give('rounds10');
   if (p.stats.absorbed === 0 && w.diff !== 'easy') give('clean');
+  if (s.daily.done && s.daily.day === s.daily.last && s.daily.last) give('daily1');
+  if (s.daily.best >= 5) give('streak5');
   collector(s, give);
   return got;
 }

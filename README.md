@@ -10,7 +10,8 @@ A browser .io game about growing a crowd. You are one person running through a c
 - **Absorb:** a leader whose crowd is tiny next to a rival's gets swallowed, crowd and all.
 - Two maps: **City** (streets, buildings, four plazas) and **Festival** (an open fairground of stalls, four tents and a Main Stage that pays double). The open fair is easier to farm, so its bots are sharper and there are 5 more of them on Easy and Normal.
 - **Teams mode:** four colour teams of equal size (yours takes your colour). Teammates never tug or absorb each other, bots pile into a teammate's clash when together they outnumber the rival, and plazas go to the team with the most people there. Most people in a team at the end wins. A team holding more than about a third of everyone in crowds starts losing its grip (converts scatter more and its crowds' edges drift off).
-- Easy / Normal / Hard: 20 / 28 / 36 bots on City (Teams rounds to equal teams). 24 awards unlock crowd colours (including an animated Rainbow), hats and trails.
+- **Daily:** one seeded round per local day (same city and rivals for everyone), rotating City/Festival and free-for-all/Teams on Normal. Meet the goal (top 3, or your team 1st) on days in a row for a streak; retries are unlimited.
+- Easy / Normal / Hard: 20 / 28 / 36 bots on City (Teams rounds to equal teams). 26 awards unlock crowd colours (including an animated Rainbow), hats and trails.
 - Bots only. No server, no accounts. Saves live in localStorage under `crowd-rush.save`.
 
 Controls: drag anywhere (touch), mouse or WASD (desktop), Space to chant, P/Esc to pause, M to mute.
