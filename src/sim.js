@@ -59,6 +59,22 @@ function genRiver(rng) {
   }
   return blocks;
 }
+// Isle: a round island town; lots whose centre is past ISLE_R are sea
+export const ISLE_R = 1390, ISLE_C = MAP / 2;
+function genIsle(rng) {
+  const blocks = genCity(rng);
+  for (const b of blocks) {
+    const cx = b.bx * BLOCK + BLOCK / 2, cy = b.by * BLOCK + BLOCK / 2;
+    if (Math.hypot(cx - ISLE_C, cy - ISLE_C) <= ISLE_R) continue;
+    b.type = 'sea'; b.trees = null; b.split = null; b.rect = { x0: b.bx * BLOCK, y0: b.by * BLOCK, x1: (b.bx + 1) * BLOCK, y1: (b.by + 1) * BLOCK };
+  }
+  return blocks;
+}
+// bots keep their targets on land
+function keepOnIsle(L) {
+  const ai = L.ai, lim = ISLE_R - 150, dx = ai.tx - ISLE_C, dy = ai.ty - ISLE_C, d = Math.hypot(dx, dy);
+  if (d > lim) { ai.tx = ISLE_C + dx / d * lim; ai.ty = ISLE_C + dy / d * lim; }
+}
 // bots route via the nearest useful bridge when their target is across the river
 function riverRoute(w, L, tx, ty) {
   if (w.map !== 'river' || (L.x < RIVER_MID) === (tx < RIVER_MID)) return null;
@@ -102,10 +118,12 @@ export function createWorld(opts = {}) {
   const diff = DIFFS[opts.diff] ? opts.diff : 'normal';
   const map0 = opts.map === 'festival' ? 'festival' : 'city';
   // the open fair favours a hunting player (nowhere to hide), so festival bots are sharper
-  const cfg = map0 === 'festival' && diff !== 'hard' ? { ...DIFFS[diff], skill: Math.min(1, DIFFS[diff].skill + 0.15), react: DIFFS[diff].react * 0.75 } : DIFFS[diff];
-  const map = opts.map === 'festival' || opts.map === 'river' ? opts.map : 'city';
+  let cfg = map0 === 'festival' && diff !== 'hard' ? { ...DIFFS[diff], skill: Math.min(1, DIFFS[diff].skill + 0.15), react: DIFFS[diff].react * 0.75 } : DIFFS[diff];
+  // the island has about two thirds of the land, so fewer wanderers and a lower people cap
+  if (opts.map === 'isle') cfg = { ...cfg, neutral: Math.round(cfg.neutral * 0.72), cap: Math.round(cfg.cap * 0.72) };
+  const map = ['festival', 'river', 'isle'].includes(opts.map) ? opts.map : 'city';
   const mode = opts.mode === 'teams' || opts.mode === 'curfew' ? opts.mode : 'ffa';
-  const blocks = map === 'festival' ? genFestival(rng) : map === 'river' ? genRiver(rng) : genCity(rng);
+  const blocks = map === 'festival' ? genFestival(rng) : map === 'river' ? genRiver(rng) : map === 'isle' ? genIsle(rng) : genCity(rng);
   const w = {
     seed, rng, diff, cfg, map, mode, t: 0, over: false, blocks,
     n: 0, x: new Float32Array(CAP), y: new Float32Array(CAP), vx: new Float32Array(CAP), vy: new Float32Array(CAP),
@@ -266,6 +284,7 @@ export function step(w, dt, input) {
       if (input) { dx = input.dx; dy = input.dy; mag = Math.min(1, Math.hypot(dx, dy)); if (input.chant) chant(w, L); }
     } else {
       botThink(w, L, dt);
+      if (w.map === 'isle') keepOnIsle(L);
       if (w.zone) keepInLight(w, L);
       const rt = riverRoute(w, L, L.ai.tx, L.ai.ty);
       dx = (rt ? rt[0] : L.ai.tx) - L.x; dy = (rt ? rt[1] : L.ai.ty) - L.y; const d = Math.hypot(dx, dy); mag = d < 8 ? 0 : Math.min(1, d / 40);

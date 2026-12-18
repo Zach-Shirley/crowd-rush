@@ -59,17 +59,19 @@ function endRound() {
       `<div class="resTeams">${ts.map((e, i) => `<span class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i>${i + 1}. ${esc(e.name)} <b>${e.count}</b></span>`).join('')}</div>`;
   } else {
     $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
-    $('resBig').innerHTML = `${final}<small>${final === 0 && w.playerDead ? `your crowd was absorbed by ${esc(w.leaders[w.captor].name)}` : 'people in your crowd'} · #${rank} of ${st.length} · ${where}</small>`;
+    $('resBig').innerHTML = `${final}<small>${final === 0 && w.playerDead ? `your crowd was absorbed by ${esc(w.leaders[w.captor].name)}` : 'people in your crowd'} · #${rank} of ${w.leaders.length} · ${where}</small>`;
   }
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
-    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], [`Best final ${w.mode !== 'ffa' ? `(${M.modeName(w.mode)}) ` : ''}${DIFFS[w.diff].label}`, S.best[bk] || 0]]
+    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], ...(w.zone ? [['Went home in the dark', s.dark || 0], ['Drifted off (big crowd)', s.shed || 0]] : []), ['Best final', S.best[bk] || 0]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   $('resDaily').classList.toggle('hidden', !dr);
   if (dr) $('resDaily').innerHTML = dr.met ? `📅 Daily goal met${dr.first ? '' : ' (already counted today)'} · 🔥 ${dr.streak}-day streak`
     : `📅 Daily goal: ${M.dailyGoalText(daily)}. Not this time: try again, unlimited tries today. 🔥 ${dr.streak}`;
   $('btnAgain').textContent = daily ? 'Retry Daily' : 'Play again';
-  $('resUnlocks').innerHTML = roundUnlocks.map(id => { const a = M.ACHS.find(x => x[0] === id); return `<div>🏅 ${a[1]} · unlocked ${rewardName(a)}</div>`; }).join('');
+  const shown = roundUnlocks.slice(0, 3);
+  $('resUnlocks').innerHTML = shown.map(id => { const a = M.ACHS.find(x => x[0] === id); return `<div>🏅 ${a[1]} · unlocked ${rewardName(a)}</div>`; }).join('') +
+    (roundUnlocks.length > 3 ? `<div>🏅 +${roundUnlocks.length - 3} more: see Awards</div>` : '');
   $('hud').classList.add('hidden'); $('toasts').innerHTML = '';
   showOnly('resultPanel');
 }
@@ -181,7 +183,7 @@ function updateHud() {
   } else {
     $('board').classList.remove('teams');
     const st = standings(w), rank = st.findIndex(e => e.isPlayer) + 1;
-    $('myRank').textContent = `#${rank} of ${st.length}`;
+    $('myRank').textContent = `#${rank} of ${w.leaders.length}`;
     const top = st.slice(0, 6);
     let html = top.map((e, i) => `<li class="${e.isPlayer ? 'me' : ''}"><i style="background:${e.color}"></i><span>${i + 1}. ${esc(e.name)}</span><b>${e.count}</b></li>`).join('');
     if (rank > 6) html += `<li class="sep">⋯</li><li class="me"><i style="background:${me.color}"></i><span>${rank}. ${esc(me.name)}</span><b>${me.alive ? me.count : 0}</b></li>`;
@@ -203,8 +205,8 @@ function coach() {
   if (w.zone) {
     if (t < ZONE_T0) { el.textContent = `Curfew: the lights go out from the edges in ${Math.ceil(ZONE_T0 - t)} s. Stay inside the lit circle.`; el.classList.remove('hidden'); return; }
     if (w.zone.last && me.alive && inLight(w, me.x, me.y)) {
-      const p = w.plazas[w.zone.plaza], mine = p.owner === 0, who = p.owner >= 0 ? `Held by ${w.leaders[p.owner].name}.` : 'Nobody holds it yet.';
-      el.textContent = `🏮 LAST LIGHT ${Math.ceil(ROUND - w.t)} s: ${mine ? 'you hold the lit plaza, +4 a second. Hold on!' : `the lit plaza pays 4×. ${who}`}`; el.classList.remove('hidden'); return; }
+      const p = w.plazas[w.zone.plaza], mine = p.owner === 0, who = p.owner >= 0 ? `held by ${w.leaders[p.owner].name}` : 'nobody holds it';
+      el.textContent = `🏮 LAST LIGHT ${Math.ceil(ROUND - w.t)} s · ${mine ? 'you hold the plaza: +4/s!' : `plaza pays 4×, ${who}`}`; el.classList.remove('hidden'); return; }
     if (me.alive && !inLight(w, me.x, me.y)) { el.textContent = 'You are in the dark: your followers are going home. Get back into the light!'; el.classList.remove('hidden'); return; }
   }
   if (drainT > 0) { drainT -= 0.15; el.textContent = 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }

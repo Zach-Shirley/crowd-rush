@@ -87,6 +87,17 @@ export function render(R, w, view, dt) {
     ctx.stroke(); ctx.setLineDash([]);
   }
 
+  if (w.map === 'isle') {
+    // the sea around the island: sand first, then water over it, so a beach shows along the coast
+    ctx.fillStyle = '#c9b48a';
+    for (const b of w.blocks) if (b.type === 'sea') { const r = b.rect; if (r.x1 + 20 < x0 || r.x0 - 20 > x1 || r.y1 + 20 < y0 || r.y0 - 20 > y1) continue; ctx.fillRect(r.x0 - 16, r.y0 - 16, r.x1 - r.x0 + 32, r.y1 - r.y0 + 32); }
+    ctx.fillStyle = '#12303d';
+    for (const b of w.blocks) if (b.type === 'sea') { const r = b.rect; if (r.x1 < x0 || r.x0 > x1 || r.y1 < y0 || r.y0 > y1) continue; ctx.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); }
+    ctx.strokeStyle = 'rgba(140,210,230,0.18)'; ctx.lineWidth = 2; ctx.beginPath();
+    for (const b of w.blocks) if (b.type === 'sea') { const r = b.rect; if (r.x1 < x0 || r.x0 > x1 || r.y1 < y0 || r.y0 > y1) continue;
+      for (let k = 0; k < 4; k++) { const ox = r.x0 + 30 + ((b.seed >> (k * 3)) % 200), oy = r.y0 + 40 + k * 65 + Math.sin(t * 0.8 + k + b.bx) * 6; ctx.moveTo(ox, oy); ctx.quadraticCurveTo(ox + 9, oy - 5, ox + 18, oy); } }
+    ctx.stroke();
+  }
   if (w.map === 'river') {
     // the river, its banks and three bridges
     ctx.fillStyle = '#4a4757'; ctx.fillRect(1366, 0, 268, MAP);
@@ -108,7 +119,7 @@ export function render(R, w, view, dt) {
   }
   // blocks
   for (const b of w.blocks) {
-    if (b.type === 'river') continue;
+    if (b.type === 'river' || b.type === 'sea') continue;
     if (b.x1 + 10 < x0 || b.x0 - 10 > x1 || b.y1 + 10 < y0 || b.y0 - 10 > y1) continue;
     if (!fest) { ctx.fillStyle = '#3b3a48'; ctx.fillRect(b.x0 - 8, b.y0 - 8, b.x1 - b.x0 + 16, b.y1 - b.y0 + 16); } // sidewalk
     if (b.type === 'stall') {
@@ -251,13 +262,20 @@ export function render(R, w, view, dt) {
   // names (screen space so they stay readable)
   ctx.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
   ctx.textAlign = 'center'; ctx.font = '600 12px system-ui,sans-serif';
-  for (const ld of L) {
-    if (!ld.alive || ld.x < x0 || ld.x > x1 || ld.y < y0 || ld.y > y1) continue;
+  // biggest crowds (and you) label first; a tag that would sit on another tag flips below or is skipped
+  const order = (R._tagOrder || (R._tagOrder = [])); order.length = 0;
+  for (const ld of L) if (ld.alive && ld.x >= x0 && ld.x <= x1 && ld.y >= y0 && ld.y <= y1) order.push(ld);
+  order.sort((a, b) => (b.isPlayer - a.isPlayer) || b.count - a.count);
+  const placed = (R._tagRects || (R._tagRects = [])); placed.length = 0;
+  const hitsTag = (x, y, wd, h) => placed.some(a => x < a[2] && x + wd > a[0] && y < a[3] && y + h > a[1]);
+  for (const ld of order) {
     const sx = (ld.x - cam.x) * cam.z + R.cw / 2, ly = (ld.y - cam.y) * cam.z + R.ch / 2, off = Math.max(16, 14 * cam.z);
     const label = `${ld.name} ${ld.count}`, tw = ctx.measureText(label).width + 10;
     // keep tags out from under the HUD (buttons, leaderboard, minimap): flip below the leader, else skip
     let sy = ly - off - 6;
-    if (hitsHud(R, sx - tw / 2, sy - 12, tw, 19)) { sy = ly + off + 16; if (hitsHud(R, sx - tw / 2, sy - 12, tw, 19)) continue; }
+    const bad = (yy) => hitsHud(R, sx - tw / 2, yy - 12, tw, 19) || hitsTag(sx - tw / 2, yy - 12, tw, 17);
+    if (bad(sy)) { sy = ly + off + 16; if (bad(sy)) continue; }
+    placed.push([sx - tw / 2, sy - 12, sx + tw / 2, sy + 5]);
     ctx.fillStyle = 'rgba(10,10,16,0.55)';
     ctx.fillRect(sx - tw / 2, sy - 12, tw, 16);
     if (w.mode === 'teams') { ctx.fillStyle = w.teams[ld.side].color; ctx.fillRect(sx - tw / 2, sy + 4, tw, 3); }
@@ -339,7 +357,8 @@ export function renderMinimap(mctx, w, size, meId) {
   mctx.clearRect(0, 0, size, size);
   mctx.fillStyle = 'rgba(20,19,28,0.78)'; mctx.fillRect(0, 0, size, size);
   mctx.fillStyle = 'rgba(255,255,255,0.07)';
-  for (const b of w.blocks) if (b.rect && b.type !== 'river') mctx.fillRect(b.rect.x0 * s, b.rect.y0 * s, (b.rect.x1 - b.rect.x0) * s, (b.rect.y1 - b.rect.y0) * s);
+  if (w.map === 'isle') { mctx.fillStyle = 'rgba(80,170,220,0.35)'; for (const b of w.blocks) if (b.type === 'sea') mctx.fillRect(b.rect.x0 * s, b.rect.y0 * s, BLOCK * s + 0.5, BLOCK * s + 0.5); mctx.fillStyle = 'rgba(255,255,255,0.07)'; }
+  for (const b of w.blocks) if (b.rect && b.type !== 'river' && b.type !== 'sea') mctx.fillRect(b.rect.x0 * s, b.rect.y0 * s, (b.rect.x1 - b.rect.x0) * s, (b.rect.y1 - b.rect.y0) * s);
   if (w.map === 'river') { mctx.fillStyle = 'rgba(80,170,220,0.45)'; mctx.fillRect(1380 * s, 0, 240 * s, size);
     mctx.fillStyle = 'rgba(200,180,150,0.8)'; for (const B of [600, 1500, 2400]) mctx.fillRect(1370 * s, (B - 48) * s, 260 * s, 96 * s); }
   if (w.zone) { const Z = w.zone; mctx.fillStyle = 'rgba(0,0,10,0.55)'; mctx.beginPath(); mctx.rect(0, 0, size, size); mctx.arc(Z.cx * s, Z.cy * s, Z.r * s, 0, 6.283, true); mctx.fill('evenodd');
