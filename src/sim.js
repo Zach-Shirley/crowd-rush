@@ -195,6 +195,7 @@ export function solidRect(w, x, y) {
   const b = w.blocks[((y / BLOCK) | 0) * NB + ((x / BLOCK) | 0)], r = b.rect;
   return r && x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1 ? r : null;
 }
+const seaAhead = (w, x, y) => { const bx = (x / BLOCK) | 0, by = (y / BLOCK) | 0; return bx < 0 || by < 0 || bx >= NB || by >= NB || w.blocks[by * NB + bx].type === 'sea'; };
 function blockedPad(w, x, y, pad) {
   if (x < pad || y < pad || x > MAP - pad || y > MAP - pad) return true;
   const b = w.blocks[((y / BLOCK) | 0) * NB + ((x / BLOCK) | 0)], r = b.rect;
@@ -307,6 +308,7 @@ export function step(w, dt, input) {
   // people: steering + integration
   const { x, y, vx, vy, team, tseq, cool } = w;
   const n = w.n, frame = (w.frame = (w.frame || 0) + 1);
+  const isleMap = w.map === 'isle';
   for (let i = 0; i < n; i++) {
     const t = team[i];
     if (cool[i] > 0) cool[i] -= dt;
@@ -315,6 +317,9 @@ export function step(w, dt, input) {
       const sp = 14;
       vx[i] += (Math.cos(a) * sp - vx[i]) * 0.5 * dt * 4; vy[i] += (Math.sin(a) * sp - vy[i]) * 0.5 * dt * 4;
       if (vx[i] === 0 && vy[i] === 0) { vx[i] = (w.rng() - 0.5) * 10; vy[i] = (w.rng() - 0.5) * 10; }
+      if (isleMap && seaAhead(w, x[i] + vx[i] * 3, y[i] + vy[i] * 3)) { // Isle: turn back inland instead of lining the shore
+        const cx = ISLE_C - x[i], cy = ISLE_C - y[i], cd = Math.hypot(cx, cy) + 1e-6; vx[i] = cx / cd * sp; vy[i] = cy / cd * sp;
+      }
     } else {
       const L = L0[t];
       let tx = L.x, ty = L.y, s = tseq[i];

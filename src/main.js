@@ -59,7 +59,7 @@ function endRound() {
       `<div class="resTeams">${ts.map((e, i) => `<span class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i>${i + 1}. ${esc(e.name)} <b>${e.count}</b></span>`).join('')}</div>`;
   } else {
     $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
-    $('resBig').innerHTML = `${final}<small>${final === 0 && w.playerDead ? `your crowd was absorbed by ${esc(w.leaders[w.captor].name)}` : 'people in your crowd'} · #${rank} of ${w.leaders.length} · ${where}</small>`;
+    $('resBig').innerHTML = `${final}<small>${final === 0 && w.playerDead ? `your crowd was absorbed by ${esc(w.leaders[w.captor].name)} (peak ${me.stats.peak})` : 'people in your crowd'} · #${rank} of ${w.leaders.length} · ${where}</small>`;
   }
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
@@ -351,7 +351,7 @@ function buildStyle() {
       b.className = (S[kind] === it.id ? 'on ' : '') + (ok ? '' : 'locked');
       b.innerHTML = (kind === 'color' ? `<span class="sw" style="background:${it.rainbow ? 'linear-gradient(90deg,#f55,#fc3,#5d5,#3af,#a6f)' : it.c}"></span>` : '') + `<span>${it.name}</span>` + (ok ? '' : '<span class="lk">🔒</span>');
       b.onclick = () => {
-        if (!ok) { $('lockNote').textContent = '🔒 ' + M.unlockText(kind, it.id); $('toasts').innerHTML = ''; toast('🔒 ' + M.unlockText(kind, it.id), 'info'); return; }
+        if (!ok) { const n = $('lockNote'); n.textContent = '🔒 ' + M.unlockText(kind, it.id); g.after(n); n.scrollIntoView({ block: 'nearest' }); return; } // the note sits right under the grid you tapped
         S[kind] = it.id; M.save(S); $('lockNote').textContent = ''; buildStyle();
       };
       g.appendChild(b);
