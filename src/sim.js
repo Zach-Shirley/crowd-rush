@@ -271,7 +271,7 @@ export function step(w, dt, input) {
   for (let i = 0; i < w.n; i++) { const t = w.team[i]; if (t >= 0) L0[t].count++; else neutrals++; }
   w.neutrals = neutrals;
   for (const L of L0) { L.rad = 6 + Math.sqrt(L.count) * 4.3; if (L.alive && L.count > L.stats.peak) L.stats.peak = L.count; }
-  if (w.mode !== 'ffa') teamPressure(w); // Teams: per team; Curfew: per crowd (the last lit square would otherwise go to one giant)
+  if (w.mode !== 'ffa' || w.map === 'isle') teamPressure(w); // Teams: per team; Curfew: per crowd (the last lit square would otherwise go to one giant)
 
   if ((w.densT -= dt) <= 0) { w.densT = 0.5; computeDensity(w); }
 
@@ -627,6 +627,8 @@ function teamPlazaOwner(w, p) {
 // Teams anti-runaway: once a team holds more than TEAM_FAIR of everyone in crowds, its crowds start losing grip:
 // converts scatter more and the edges of its crowds drift off. Press runs 0..TEAM_PRESS_MAX.
 export const TEAM_FAIR = 0.34, TEAM_PRESS_MAX = 0.75, TEAM_SHED = 0.02;
+// Isle free-for-all: the small island snowballs, so a crowd past 20% of everyone loses grip (scatter + edge drift)
+export const islePress = (share) => Math.min(0.75, Math.max(0, (share - 0.2) * 3));
 export const CURFEW_FAIR = 0.15, CURFEW_PRESS_MAX = 0.85;
 export const curfewPress = (share) => Math.min(CURFEW_PRESS_MAX, Math.max(0, (share - CURFEW_FAIR) * 4));
 export const teamPress = (share) => Math.min(TEAM_PRESS_MAX, Math.max(0, (share - TEAM_FAIR) * 2.5));
@@ -634,8 +636,8 @@ function teamPressure(w) {
   const tot = w._sideCounts; tot.fill(0); let all = 0;
   for (const L of w.leaders) if (L.alive) { tot[L.side] += L.count; all += L.count; }
   w.sidePress = w.sidePress || new Float32Array(w.nSides);
-  const cf = w.mode === 'curfew';
-  for (let k = 0; k < w.nSides; k++) w.sidePress[k] = all > 200 ? (cf ? curfewPress(tot[k] / all) : teamPress(tot[k] / all)) : 0;
+  const cf = w.mode === 'curfew', isle = w.mode === 'ffa'; // free-for-all only gets here on Isle
+  for (let k = 0; k < w.nSides; k++) w.sidePress[k] = all > 200 ? (cf ? curfewPress(tot[k] / all) : isle ? islePress(tot[k] / all) : teamPress(tot[k] / all)) : 0;
   for (const L of w.leaders) L.press = w.sidePress[L.side];
 }
 
