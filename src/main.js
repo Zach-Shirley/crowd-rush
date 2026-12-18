@@ -286,6 +286,8 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !paused && !w.playerDead) togglePause(); });
 window.addEventListener('resize', () => R.resize());
+$('board').addEventListener('pointerdown', (e) => { e.stopPropagation(); S.boardMini = !S.boardMini; M.save(S); $('board').classList.toggle('mini', S.boardMini); });
+$('board').classList.toggle('mini', !!S.boardMini); $('board').title = 'Tap to fold or unfold the leaderboard';
 $('btnChant').addEventListener('pointerdown', (e) => { e.stopPropagation(); unlock(); if (state === 'play' && !paused) input.chant = true; });
 
 // ---------- buttons ----------

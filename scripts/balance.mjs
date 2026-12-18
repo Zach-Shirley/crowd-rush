@@ -1,5 +1,8 @@
 // Balance harness: a scripted "focused player" (greedy nearest-neutral, flees bigger crowds, chants in clashes)
 // plays full rounds against the bots. Reports player rank and how far the leader runs away from the pack.
+// ACH=1: after each round, run the game's own award check on a fresh save and print what unlocks
+globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem() {} };
+const M = await import('../src/meta.js');
 import { createWorld, step, standings, teamStandings, respawnPlayer, chant, zoneRadius } from '../src/sim.js';
 const diffs = process.argv[2] ? process.argv[2].split(',') : ['easy', 'normal', 'hard'];
 const seeds = +(process.argv[3] || 6);
@@ -59,9 +62,12 @@ for (const diff of diffs) {
     }
     if (mode === 'teams') { const ts = teamStandings(w), tt = ts.reduce((a, e) => a + e.count, 0);
       ranks.push(ts.findIndex(e => e.isMine) + 1); pc.push(w.leaders[0].alive ? w.leaders[0].count : 0); tops.push(ts[0].count);
-      ratios.push(+(ts[0].count / Math.max(1, ts[1].count)).toFixed(2)); shares.push(Math.round(ts[0].count / tt * 100)); continue; }
+      ratios.push(+(ts[0].count / Math.max(1, ts[1].count)).toFixed(2)); shares.push(Math.round(ts[0].count / tt * 100));
+      if (process.env.ACH) { const fin = w.leaders[0].alive ? w.leaders[0].count : 0, mvp = fin > 0 && w.leaders.filter(L => L.side === 0 && L.alive).every(L => L.count <= fin); console.log(`  seed ${s}: team #${ranks.at(-1)} -> unlocks ${M.checkEnd(M.load(), w, ranks.at(-1), mvp).join(',')}`); }
+      continue; }
     const st = standings(w), tot = st.reduce((a, e) => a + e.count, 0);
     ranks.push(st.findIndex(e => e.isPlayer) + 1); pc.push(st.find(e => e.isPlayer).count);
+    if (process.env.ACH) console.log(`  seed ${s}: #${ranks.at(-1)} -> unlocks ${M.checkEnd(M.load(), w, ranks.at(-1), false).join(',')}`);
     tops.push(st[0].count); ratios.push(+(st[0].count / Math.max(1, st[1].count)).toFixed(2)); shares.push(Math.round(st[0].count / tot * 100));
   }
   const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
