@@ -21,6 +21,7 @@ export const sfx = {
   capture() { [392, 494, 587, 784].forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, 0, i * 0.07)); },
   absorbed() { [300, 240, 180].forEach((f, i) => tone(f, 0.25, 'sawtooth', 0.08, -40, i * 0.12)); },
   plaza() { tone(660, 0.12, 'sine', 0.12); tone(990, 0.18, 'sine', 0.1, 0, 0.08); },
+  lastLight() { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.12, 0, i * 0.1)); },
   tick() { tone(880, 0.05, 'square', 0.05); },
   ach() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'sine', 0.12, 0, i * 0.06)); },
   end() { [523, 392, 523, 659].forEach((f, i) => tone(f, 0.22, 'triangle', 0.13, 0, i * 0.12)); },

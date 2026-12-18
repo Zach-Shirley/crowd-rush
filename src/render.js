@@ -282,6 +282,12 @@ function drawCurfew(ctx, w, t, x0, y0, x1, y1) {
   for (let k = 0; k < n; k++) { const a = k / n * 6.283 + t * 0.02, lx = Z.cx + Math.cos(a) * r, ly = Z.cy + Math.sin(a) * r;
     if (lx < x0 - 10 || lx > x1 + 10 || ly < y0 - 10 || ly > y1 + 10) continue; ctx.moveTo(lx + 5, ly); ctx.arc(lx, ly, 5, 0, 6.283); }
   ctx.fill(); ctx.globalAlpha = 1;
+  if (Z.last) { // Last Light: the final plaza glows and pays 4x
+    const b = w.blocks[w.plazas[Z.plaza].block], pu = 0.5 + 0.5 * Math.sin(t * 6), o = w.plazas[Z.plaza].owner;
+    ctx.strokeStyle = `rgba(255,214,120,${0.45 + 0.45 * pu})`; ctx.lineWidth = 10 + 6 * pu; ctx.strokeRect(b.x0 - 6, b.y0 - 6, b.x1 - b.x0 + 12, b.y1 - b.y0 + 12);
+    ctx.fillStyle = o >= 0 ? w.leaders[o].color : '#ffd27a'; ctx.globalAlpha = 0.12 + 0.08 * pu; ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffe3a0'; ctx.font = 'bold 22px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('LAST LIGHT ×4', (b.x0 + b.x1) / 2, b.y0 - 16);
+  }
   if (r > Z.r1 + 20) { ctx.strokeStyle = 'rgba(255,214,120,0.35)'; ctx.lineWidth = 3; ctx.setLineDash([16, 14]); ctx.beginPath(); ctx.arc(Z.cx, Z.cy, Z.r1, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); }
 }
 

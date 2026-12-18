@@ -124,6 +124,7 @@ function handleEvents() {
           if (w.t - drainWin > 3) { drainWin = w.t; drainN = 0; }
           if (++drainN >= 12 && w.t > drainCd) { drainT = 3.5; drainCd = w.t + 15; drainN = 0; } }
         break;
+      case 'lastLight': sfx.lastLight(); toast('🏮 LAST LIGHT!', 'info'); break;
       case 'dark': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 10, life: 0.5 }, 'rgba(120,130,170,0.8)'); break;
       case 'shed':
       case 'scatter': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 12, life: 0.4 }, 'rgba(216,210,196,0.8)'); break;
@@ -167,7 +168,7 @@ function showDead(cap) {
 function updateHud() {
   const me = w.leaders[0];
   const left = Math.max(0, ROUND - w.t), m = Math.floor(left / 60), s = Math.floor(left % 60);
-  const tEl = $('timer'); tEl.textContent = `${m}:${String(s).padStart(2, '0')}`; tEl.classList.toggle('low', left <= 15);
+  const tEl = $('timer'); tEl.textContent = `${m}:${String(s).padStart(2, '0')}`; tEl.classList.toggle('low', left <= 15); tEl.classList.toggle('last', !!(w.zone && w.zone.last));
   $('sizeNum').textContent = me.alive ? me.count : 0;
   const ts = teamStandings(w);
   if (ts) {
@@ -201,6 +202,9 @@ function coach() {
   if (teamHintT > 0 && t < 7) { el.textContent = 'Teams: your colour family are teammates. Gang up on the other colours.'; el.classList.remove('hidden'); return; }
   if (w.zone) {
     if (t < ZONE_T0) { el.textContent = `Curfew: the lights go out from the edges in ${Math.ceil(ZONE_T0 - t)} s. Stay inside the lit circle.`; el.classList.remove('hidden'); return; }
+    if (w.zone.last && me.alive && inLight(w, me.x, me.y)) {
+      const p = w.plazas[w.zone.plaza], mine = p.owner === 0, who = p.owner >= 0 ? `Held by ${w.leaders[p.owner].name}.` : 'Nobody holds it yet.';
+      el.textContent = `🏮 LAST LIGHT ${Math.ceil(ROUND - w.t)} s: ${mine ? 'you hold the lit plaza, +4 a second. Hold on!' : `the lit plaza pays 4×. ${who}`}`; el.classList.remove('hidden'); return; }
     if (me.alive && !inLight(w, me.x, me.y)) { el.textContent = 'You are in the dark: your followers are going home. Get back into the light!'; el.classList.remove('hidden'); return; }
   }
   if (drainT > 0) { drainT -= 0.15; el.textContent = 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }

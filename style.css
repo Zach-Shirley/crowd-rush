@@ -11,6 +11,7 @@ button:active { transform: scale(0.96); }
 #topLeft { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); text-shadow: 0 2px 4px #0009; }
 #timer { font-size: 26px; font-weight: 800; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
 #timer.low { color: #ff6b6b; }
+#timer.last { color: #ffd27a; text-shadow: 0 0 12px #ffb84d; }
 #mySize { font-size: 22px; font-weight: 800; }
 #mySize small { font-size: 12px; font-weight: 500; opacity: .8; }
 #myRank { font-size: 14px; opacity: .85; margin-bottom: 6px; }

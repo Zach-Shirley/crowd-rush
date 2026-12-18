@@ -118,9 +118,9 @@ export function createWorld(opts = {}) {
   };
   if (mode === 'curfew') {
     // the lights close in on one plaza (picked by the seed); everything starts lit
-    const pb = w.blocks[w.plazas[(rng() * w.plazas.length) | 0].block], cx = (pb.x0 + pb.x1) / 2, cy = (pb.y0 + pb.y1) / 2;
+    const lp = w.plazas[(rng() * w.plazas.length) | 0], pb = w.blocks[lp.block], cx = (pb.x0 + pb.x1) / 2, cy = (pb.y0 + pb.y1) / 2;
     const r0 = Math.hypot(Math.max(cx, MAP - cx), Math.max(cy, MAP - cy)) + 40;
-    w.zone = { cx, cy, r0, r1: ZONE_R1, r: r0, acc: 0 };
+    w.zone = { cx, cy, r0, r1: ZONE_R1, r: r0, acc: 0, plaza: lp.id, last: false };
   }
   const names = BOT_NAMES.slice(); for (let i = names.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [names[i], names[j]] = [names[j], names[i]]; }
   const pHue = opts.playerHue ?? 0;
@@ -538,7 +538,8 @@ function plazaStep(w, dt) {
     if (p.owner === 0) { held++; if (p.stage) L.stats.stageT = (L.stats.stageT || 0) + dt; }
     L.stats.plazaT += dt;
     p.acc += dt;
-    if (p.acc >= p.rate) {
+    if (p.acc >= (w.zone && w.zone.last && p.id === w.zone.plaza ? LAST_RATE : p.rate)) {
+      if (w.zone && w.zone.last && p.id === w.zone.plaza) L.stats.lastPop = (L.stats.lastPop || 0) + 1;
       p.acc = 0;
       if (w.n < w.cfg.cap + 300) {
         const b = w.blocks[p.block];
@@ -553,6 +554,8 @@ function plazaStep(w, dt) {
 // ---------- Curfew: the street lights go out from the edges ----------
 // the lit circle holds still for ZONE_T0 s, then shrinks to ZONE_R1 by ZONE_T1. In the dark, followers drift home
 // (become wanderers) and wanderers leave for the lit streets.
+// Last Light: for the final 20 s the plaza the circle closes on pays 4 people a second
+export const LAST_LIGHT_T = 130, LAST_RATE = 0.25;
 export const ZONE_T0 = 25, ZONE_T1 = 140, ZONE_R1 = 650, DARK_LEAVE = 0.18;
 export function zoneRadius(Z, t) {
   if (t <= ZONE_T0) return Z.r0;
@@ -563,6 +566,7 @@ export const inLight = (w, x, y) => !w.zone || (x - w.zone.cx) ** 2 + (y - w.zon
 function plazaDark(w, p) { const b = w.blocks[p.block]; return !inLight(w, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); }
 function curfewStep(w, dt) {
   const Z = w.zone; Z.r = zoneRadius(Z, w.t);
+  if (!Z.last && w.t >= LAST_LIGHT_T) { Z.last = true; w.events.push({ type: 'lastLight' }); }
   if ((Z.acc += dt) < 0.25) return;
   const st = Z.acc; Z.acc = 0;
   const r2 = Z.r * Z.r, pLeave = DARK_LEAVE * st, pMove = 0.5 * st;
@@ -709,6 +713,7 @@ function botThink(w, L, dt) {
       if (p.owner >= 0 && w.side[p.owner] === L.side) continue; // a teammate has it
       const b = w.blocks[p.block], cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, d = Math.hypot(cx - L.x, cy - L.y);
       const own = p.owner >= 0 ? w.leaders[p.owner].count : 0;
+      if (w.zone && w.zone.last && p.id === w.zone.plaza && own < s * 1.1) { bd = 0; bp = p; continue; } // everyone wants the last light
       if (d < 700 + 300 * ai.skill && own < s * 0.9 && d < bd) { bd = d; bp = p; }
     }
     if (bp && w.rng() < 0.5 + ai.skill * 0.3) {
