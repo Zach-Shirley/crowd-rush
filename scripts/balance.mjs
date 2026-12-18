@@ -54,6 +54,8 @@ for (const diff of diffs) {
       if (w.playerDead) { dead += 1 / 60; if (dead > 1.5) { respawnPlayer(w); dead = 0; } }
       if (f++ % 6 === 0 && !w.playerDead) { inp = style === 'hunter' ? hunter(w) : brain(w); if (w.zone) light(w, inp); }
       step(w, 1 / 60, w.playerDead ? null : inp); if (inp) inp.chant = false;
+      if (process.env.TRACE && f % 900 === 0) { const al = w.leaders.filter(L => L.alive), tot = al.reduce((a, L) => a + L.count, 0), T = al.reduce((a, L) => (L.count > a.count ? L : a), al[0]);
+        console.log(`  t${Math.round(w.t)} top ${T.name} ${T.count} (${Math.round(T.count / tot * 100)}%) press ${(T.press || 0).toFixed(2)} caps ${T.stats.captures} recr ${T.stats.recruits} conv ${T.stats.converts} | you ${w.leaders[0].count}`); }
     }
     if (mode === 'teams') { const ts = teamStandings(w), tt = ts.reduce((a, e) => a + e.count, 0);
       ranks.push(ts.findIndex(e => e.isMine) + 1); pc.push(w.leaders[0].alive ? w.leaders[0].count : 0); tops.push(ts[0].count);

@@ -209,7 +209,7 @@ function coach() {
       el.textContent = `🏮 LAST LIGHT ${Math.ceil(ROUND - w.t)} s · ${mine ? 'you hold the plaza: +4/s!' : `plaza pays 4×, ${who}`}`; el.classList.remove('hidden'); return; }
     if (me.alive && !inLight(w, me.x, me.y)) { el.textContent = 'You are in the dark: your followers are going home. Get back into the light!'; el.classList.remove('hidden'); return; }
   }
-  if (drainT > 0) { drainT -= 0.15; el.textContent = 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }
+  if (drainT > 0) { drainT -= 0.15; el.textContent = me.count < 5 ? 'A bigger crowd won your people over. Keep away from big crowds and regrow from white wanderers.' : 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;

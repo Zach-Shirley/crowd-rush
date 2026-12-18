@@ -8,7 +8,7 @@ button:active { transform: scale(0.96); }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #hud button { pointer-events: auto; }
-#topLeft { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); text-shadow: 0 2px 4px #0009; }
+#topLeft { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); text-shadow: 0 2px 4px #0009, 0 0 3px #000, 0 0 6px #000c; } /* stays readable over crowds */
 #timer { font-size: 26px; font-weight: 800; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
 #timer.low { color: #ff6b6b; }
 #timer.last { color: #ffd27a; text-shadow: 0 0 12px #ffb84d; }

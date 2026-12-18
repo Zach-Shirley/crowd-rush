@@ -134,6 +134,8 @@ export function createWorld(opts = {}) {
       .map(b => ({ id: b.plaza, block: b.by * NB + b.bx, owner: -1, acc: 0, counts: null, rate: b.stage ? 0.45 : 0.9, stage: !!b.stage })),
     density: new Int16Array(DG * DG), densT: 0, contact: null, playerDead: false, captor: null, neutrals: 0,
   };
+  // Curfew and Isle free-for-all: a dominant crowd (press > 0) struggles to absorb leaders and keeps less of who it swallows
+  w.grip = mode === 'curfew' || (mode === 'ffa' && w.map === 'isle');
   if (mode === 'curfew') {
     // the lights close in on one plaza (picked by the seed); everything starts lit
     const lp = w.plazas[(rng() * w.plazas.length) | 0], pb = w.blocks[lp.block], cx = (pb.x0 + pb.x1) / 2, cy = (pb.y0 + pb.y1) / 2;
@@ -435,7 +437,7 @@ export function step(w, dt, input) {
         if (t === L.id) continue;
         if ((x[i] - L.x) ** 2 + (y[i] - L.y) ** 2 > 11 * 11) continue;
         if (t < 0) recruit(w, i, L.id);
-        else if (L.grace <= 0 && captor < 0 && w.side[t] !== L.side && L0[t].alive && (L.count === 0 ? L0[t].count >= 2 : effs[L.id] < 0.25 * (1 - (w.zone ? L0[t].press || 0 : 0)) * effs[t])) captor = t;
+        else if (L.grace <= 0 && captor < 0 && w.side[t] !== L.side && L0[t].alive && (L.count === 0 ? L0[t].count >= 2 : effs[L.id] < 0.25 * (1 - (w.grip ? L0[t].press || 0 : 0)) * effs[t])) captor = t;
       }
     }
     if (captor >= 0) capture(w, L, L0[captor]);
@@ -500,7 +502,7 @@ function convert(w, i, to, from) {
 // absorb: half the victim's crowd joins the captor, the rest scatter back into wanderers (anti-snowball)
 function capture(w, L, C) {
   let moved = 0, freed = 0;
-  const keep = w.zone ? 0.5 * (1 - (C.press || 0)) : -1; // Curfew: a dominant crowd keeps less of who it swallows
+  const keep = w.grip ? 0.5 * (1 - (C.press || 0)) : -1; // Curfew / Isle: a dominant crowd keeps less of who it swallows
   for (let i = 0; i < w.n; i++) if (w.team[i] === L.id) {
     w.tseq[i] = -1; w.cool[i] = 0.6;
     if (keep >= 0 ? w.rng() < keep : (moved + freed) % 2 === 0) { w.team[i] = C.id; moved++; }
