@@ -83,6 +83,7 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
 .help ul { padding-left: 18px; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.35; }
 #resBig { text-align: center; font-size: 46px; font-weight: 900; }
 #resBig small { display: block; font-size: 15px; font-weight: 500; opacity: .8; }
+.resTip { margin-top: 6px; font-size: 13px; font-weight: 500; color: #cfc8e6; background: #ffffff0d; border-radius: 10px; padding: 6px 10px; }
 .newBest { display: inline-block; margin-top: 6px; font-size: 15px; font-weight: 800; color: #ffd27a; background: #3a2f14; border: 1px solid #ffc93c66; border-radius: 999px; padding: 4px 12px; animation: tin .4s ease-out; }
 #resStats .hl b { color: #ffd27a; }
 #resStats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 14px; }

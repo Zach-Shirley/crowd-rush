@@ -60,7 +60,10 @@ function endRound() {
       `<div class="resTeams">${ts.map((e, i) => `<span class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i>${i + 1}. ${esc(e.name)} <b>${e.count}</b></span>`).join('')}</div>`;
   } else {
     $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
-    $('resBig').innerHTML = `${final}<small>${final === 0 && w.playerDead ? `your crowd was absorbed by ${esc(w.leaders[w.captor].name)} (peak ${me.stats.peak})` : 'people in your crowd'} · #${rank} of ${w.leaders.length} · ${where}</small>`;
+    if (final === 0 && w.playerDead) { // absorbed and never rejoined: lead with the run they had, not a bare 0
+      const cap = esc(w.leaders[w.captor].name), pk = me.stats.peak;
+      $('resBig').innerHTML = `${pk}<small>${pk ? `your peak crowd · absorbed by ${cap}, so you ended with 0` : `absorbed by ${cap} before you gathered anyone`} · #${rank} of ${w.leaders.length} · ${where}</small><div class="resTip">Next time tap <b>Rejoin</b> after being absorbed: you keep playing with a fresh crowd.</div>`;
+    } else $('resBig').innerHTML = `${final}<small>people in your crowd · #${rank} of ${w.leaders.length} · ${where}</small>`;
   }
   if (newBest) $('resBig').insertAdjacentHTML('beforeend', `<div class="newBest">🏆 New best${ts ? ' (you brought)' : ''}: ${final}, was ${prevBest}</div>`);
   const s = me.stats;
