@@ -1,4 +1,4 @@
-import { createWorld, step, standings, teamStandings, respawnPlayer, chant, ROUND, DIFFS, CHANT_CD, CHANT_T, NTEAMS } from './sim.js';
+import { createWorld, step, standings, teamStandings, respawnPlayer, chant, inLight, ROUND, DIFFS, CHANT_CD, CHANT_T, NTEAMS, ZONE_T0 } from './sim.js';
 import { createRenderer, render, renderMinimap, addFx, drawHat } from './render.js';
 import * as M from './meta.js';
 import { sfx, unlock, setMuted } from './audio.js';
@@ -51,7 +51,7 @@ function endRound() {
   const got = M.checkEnd(S, w, rank, mvp); got.forEach(id => onAch(id, true));
   M.save(S);
   sfx.end();
-  const where = `${daily ? 'Daily · ' : ''}${M.mapName(w.map)} ${DIFFS[w.diff].label}`;
+  const where = `${daily ? 'Daily · ' : ''}${w.mode === 'curfew' ? 'Curfew · ' : ''}${M.mapName(w.map)} ${DIFFS[w.diff].label}`;
   if (ts) {
     const mine = ts[rank - 1];
     $('resTitle').textContent = rank === 1 ? 'Your team wins!' : `Your team placed #${rank} of ${NTEAMS}`;
@@ -63,7 +63,7 @@ function endRound() {
   }
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
-    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], [`Best final ${ts ? '(Teams) ' : ''}${DIFFS[w.diff].label}`, S.best[bk]]]
+    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], [`Best final ${w.mode !== 'ffa' ? `(${M.modeName(w.mode)}) ` : ''}${DIFFS[w.diff].label}`, S.best[bk] || 0]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   $('resDaily').classList.toggle('hidden', !dr);
   if (dr) $('resDaily').innerHTML = dr.met ? `📅 Daily goal met${dr.first ? '' : ' (already counted today)'} · 🔥 ${dr.streak}-day streak`
@@ -124,6 +124,7 @@ function handleEvents() {
           if (w.t - drainWin > 3) { drainWin = w.t; drainN = 0; }
           if (++drainN >= 12 && w.t > drainCd) { drainT = 3.5; drainCd = w.t + 15; drainN = 0; } }
         break;
+      case 'dark': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 10, life: 0.5 }, 'rgba(120,130,170,0.8)'); break;
       case 'shed':
       case 'scatter': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 12, life: 0.4 }, 'rgba(216,210,196,0.8)'); break;
       case 'chant': if (e.team === 0) sfx.chant(); break;
@@ -198,6 +199,10 @@ function coach() {
   if (me.alive && me.count > 350 && !S.seenShed) { S.seenShed = true; M.save(S); shedHintT = 6; }
   if (daily && w.t < 6) { el.textContent = `Daily: the same city and rivals for everyone today. Goal: ${M.dailyGoalText(daily)}.`; el.classList.remove('hidden'); return; }
   if (teamHintT > 0 && t < 7) { el.textContent = 'Teams: your colour family are teammates. Gang up on the other colours.'; el.classList.remove('hidden'); return; }
+  if (w.zone) {
+    if (t < ZONE_T0) { el.textContent = `Curfew: the lights go out from the edges in ${Math.ceil(ZONE_T0 - t)} s. Stay inside the lit circle.`; el.classList.remove('hidden'); return; }
+    if (me.alive && !inLight(w, me.x, me.y)) { el.textContent = 'You are in the dark: your followers are going home. Get back into the light!'; el.classList.remove('hidden'); return; }
+  }
   if (drainT > 0) { drainT -= 0.15; el.textContent = 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
@@ -323,10 +328,10 @@ function refreshMenu() {
   document.querySelectorAll('#mapSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === S.map));
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
   const teams = S.mode === 'teams', b = S.best[M.bestKey(S.map, S.diff, S.mode)] || 0, wn = teams ? S.teamWins : (S.wins[S.diff] || 0);
-  $('bestLine').textContent = b ? `Best on ${teams ? 'Teams ' : ''}${M.mapName(S.map)} ${DIFFS[S.diff].label}: ${b} · ${teams ? 'team ' : ''}wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
+  $('bestLine').textContent = b ? `Best on ${S.mode !== 'ffa' ? M.modeName(S.mode) + ' ' : ''}${M.mapName(S.map)} ${DIFFS[S.diff].label}: ${b} · ${teams ? 'team ' : ''}wins: ${wn} · awards ${Object.keys(S.ach).length}/${M.ACHS.length}` : `Awards ${Object.keys(S.ach).length}/${M.ACHS.length}`;
   $('nameIn').value = S.name || ''; nameCount();
   const ds = M.dailySetup(), dd = S.daily, today = dd.day === ds.key, st = M.liveStreak(S);
-  $('dailyTitle').textContent = `📅 Daily: ${M.mapName(ds.map)} ${ds.mode === 'teams' ? 'Teams' : 'free-for-all'}${today && dd.done ? ' ✓' : ''}`;
+  $('dailyTitle').textContent = `📅 Daily: ${M.mapName(ds.map)} ${M.modeName(ds.mode)}${today && dd.done ? ' ✓' : ''}`;
   $('dailySub').textContent = `${today && dd.done ? 'Done today' : 'Goal: ' + M.dailyGoalText(ds)} · 🔥 ${st}${dd.best > st ? ` (best ${dd.best})` : ''}`;
   syncMute();
   drawPreview($('previewCv'), 200, 90);

@@ -104,7 +104,7 @@ export function createWorld(opts = {}) {
   // the open fair favours a hunting player (nowhere to hide), so festival bots are sharper
   const cfg = map0 === 'festival' && diff !== 'hard' ? { ...DIFFS[diff], skill: Math.min(1, DIFFS[diff].skill + 0.15), react: DIFFS[diff].react * 0.75 } : DIFFS[diff];
   const map = opts.map === 'festival' || opts.map === 'river' ? opts.map : 'city';
-  const mode = opts.mode === 'teams' ? 'teams' : 'ffa';
+  const mode = opts.mode === 'teams' || opts.mode === 'curfew' ? opts.mode : 'ffa';
   const blocks = map === 'festival' ? genFestival(rng) : map === 'river' ? genRiver(rng) : genCity(rng);
   const w = {
     seed, rng, diff, cfg, map, mode, t: 0, over: false, blocks,
@@ -116,6 +116,12 @@ export function createWorld(opts = {}) {
       .map(b => ({ id: b.plaza, block: b.by * NB + b.bx, owner: -1, acc: 0, counts: null, rate: b.stage ? 0.45 : 0.9, stage: !!b.stage })),
     density: new Int16Array(DG * DG), densT: 0, contact: null, playerDead: false, captor: null, neutrals: 0,
   };
+  if (mode === 'curfew') {
+    // the lights close in on one plaza (picked by the seed); everything starts lit
+    const pb = w.blocks[w.plazas[(rng() * w.plazas.length) | 0].block], cx = (pb.x0 + pb.x1) / 2, cy = (pb.y0 + pb.y1) / 2;
+    const r0 = Math.hypot(Math.max(cx, MAP - cx), Math.max(cy, MAP - cy)) + 40;
+    w.zone = { cx, cy, r0, r1: ZONE_R1, r: r0, acc: 0 };
+  }
   const names = BOT_NAMES.slice(); for (let i = names.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [names[i], names[j]] = [names[j], names[i]]; }
   const pHue = opts.playerHue ?? 0;
   const p = makeLeader(w, 0, opts.name || 'You', opts.playerColor || '#ff5a5f', true);
@@ -177,11 +183,16 @@ function blockedPad(w, x, y, pad) {
   return !!r && x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad;
 }
 function freePoint(w, pad) {
+  const Z = w.zone;
+  if (Z && Z.r < Z.r0) for (let k = 0; k < 200; k++) { // Curfew: inside the lit circle
+    const a = w.rng() * 6.283, rr = Math.sqrt(w.rng()) * Z.r * 0.85, x = Z.cx + Math.cos(a) * rr, y = Z.cy + Math.sin(a) * rr;
+    if (!blockedPad(w, x, y, pad)) return [x, y];
+  }
   for (let k = 0; k < 200; k++) { const x = pad + w.rng() * (MAP - 2 * pad), y = pad + w.rng() * (MAP - 2 * pad); if (!blockedPad(w, x, y, pad)) return [x, y]; }
   return [STREET / 4, STREET / 4];
 }
 function placeLeader(w, L) {
-  let best = null, bestD = -1;
+  let best = null, bestD = -Infinity;
   for (let k = 0; k < 14; k++) {
     const [x, y] = freePoint(w, 12); let md = 1e9;
     for (const o of w.leaders) if (o !== L && o.alive && o.x) md = Math.min(md, Math.hypot(o.x - x, o.y - y) - o.rad * 2);
@@ -242,7 +253,7 @@ export function step(w, dt, input) {
   for (let i = 0; i < w.n; i++) { const t = w.team[i]; if (t >= 0) L0[t].count++; else neutrals++; }
   w.neutrals = neutrals;
   for (const L of L0) { L.rad = 6 + Math.sqrt(L.count) * 4.3; if (L.alive && L.count > L.stats.peak) L.stats.peak = L.count; }
-  if (w.mode === 'teams') teamPressure(w);
+  if (w.mode !== 'ffa') teamPressure(w); // Teams: per team; Curfew: per crowd (the last lit square would otherwise go to one giant)
 
   if ((w.densT -= dt) <= 0) { w.densT = 0.5; computeDensity(w); }
 
@@ -255,6 +266,7 @@ export function step(w, dt, input) {
       if (input) { dx = input.dx; dy = input.dy; mag = Math.min(1, Math.hypot(dx, dy)); if (input.chant) chant(w, L); }
     } else {
       botThink(w, L, dt);
+      if (w.zone) keepInLight(w, L);
       const rt = riverRoute(w, L, L.ai.tx, L.ai.ty);
       dx = (rt ? rt[0] : L.ai.tx) - L.x; dy = (rt ? rt[1] : L.ai.ty) - L.y; const d = Math.hypot(dx, dy); mag = d < 8 ? 0 : Math.min(1, d / 40);
       if (mag > 0) { const s = steer(w, L, dx / d, dy / d); dx = s[0]; dy = s[1]; }
@@ -405,6 +417,7 @@ export function step(w, dt, input) {
     if (captor >= 0) capture(w, L, L0[captor]);
   }
 
+  if (w.zone) curfewStep(w, dt);
   plazaStep(w, dt);
   shedStragglers(w, dt);
 
@@ -439,6 +452,8 @@ export function clearLine(w, x0, y0, x1, y1) {
 
 function recruit(w, i, t) {
   if (w.cool[i] > 0 && w.tseq[i] === t) return; // just walked away from this crowd
+  const pr = w.zone ? w.leaders[t].press : 0;
+  if (pr > 0 && w.rng() < pr * 0.6) { w.tseq[i] = t; w.cool[i] = 2; return; } // Curfew: a crowd hogging the light puts people off
   w.team[i] = t; w.tseq[i] = -1; w.cool[i] = 0.3;
   const L = w.leaders[t]; L.stats.recruits++; L.count++;
   if (t === 0) w.events.push({ type: 'recruit', x: w.x[i], y: w.y[i] });
@@ -461,9 +476,10 @@ function convert(w, i, to, from) {
 // absorb: half the victim's crowd joins the captor, the rest scatter back into wanderers (anti-snowball)
 function capture(w, L, C) {
   let moved = 0, freed = 0;
+  const keep = w.zone ? 0.5 * (1 - (C.press || 0)) : -1; // Curfew: a dominant crowd keeps less of who it swallows
   for (let i = 0; i < w.n; i++) if (w.team[i] === L.id) {
     w.tseq[i] = -1; w.cool[i] = 0.6;
-    if ((moved + freed) % 2 === 0) { w.team[i] = C.id; moved++; }
+    if (keep >= 0 ? w.rng() < keep : (moved + freed) % 2 === 0) { w.team[i] = C.id; moved++; }
     else { w.team[i] = -1; freed++; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 60; w.vy[i] = Math.sin(a) * 60; }
   }
   C.count += moved; L.count = 0; L.alive = false; L.respawn = 4; L.stats.absorbed++;
@@ -505,7 +521,8 @@ function plazaStep(w, dt) {
     }
     for (const p of w.plazas) {
       const prev = p.owner;
-      if (w.mode === 'teams') p.owner = teamPlazaOwner(w, p);
+      if (w.zone && plazaDark(w, p)) p.owner = -1;
+      else if (w.mode === 'teams') p.owner = teamPlazaOwner(w, p);
       else {
         let a = -1, av = 0, bv = 0;
         for (let t = 0; t < p.counts.length; t++) { const v = p.counts[t]; if (v > av) { bv = av; av = v; a = t; } else if (v > bv) bv = v; }
@@ -533,6 +550,42 @@ function plazaStep(w, dt) {
   if (held >= 4) w.leaders[0].stats.allPlazas = true;
 }
 
+// ---------- Curfew: the street lights go out from the edges ----------
+// the lit circle holds still for ZONE_T0 s, then shrinks to ZONE_R1 by ZONE_T1. In the dark, followers drift home
+// (become wanderers) and wanderers leave for the lit streets.
+export const ZONE_T0 = 25, ZONE_T1 = 130, ZONE_R1 = 560, DARK_LEAVE = 0.18;
+export function zoneRadius(Z, t) {
+  if (t <= ZONE_T0) return Z.r0;
+  const f = Math.min(1, (t - ZONE_T0) / (ZONE_T1 - ZONE_T0));
+  return Z.r0 + (Z.r1 - Z.r0) * (1 - (1 - f) * (1 - f * 0.35)); // a bit faster early, gentler at the end
+}
+export const inLight = (w, x, y) => !w.zone || (x - w.zone.cx) ** 2 + (y - w.zone.cy) ** 2 < w.zone.r * w.zone.r;
+function plazaDark(w, p) { const b = w.blocks[p.block]; return !inLight(w, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); }
+function curfewStep(w, dt) {
+  const Z = w.zone; Z.r = zoneRadius(Z, w.t);
+  if ((Z.acc += dt) < 0.25) return;
+  const st = Z.acc; Z.acc = 0;
+  const r2 = Z.r * Z.r, pLeave = DARK_LEAVE * st, pMove = 0.5 * st;
+  for (let i = 0; i < w.n; i++) {
+    const dx = w.x[i] - Z.cx, dy = w.y[i] - Z.cy; if (dx * dx + dy * dy < r2) continue;
+    const t = w.team[i];
+    if (t >= 0) {
+      if (w.rng() >= pLeave) continue;
+      const L = w.leaders[t]; w.team[i] = -1; w.tseq[i] = t; w.cool[i] = 2; L.count--; L.stats.dark = (L.stats.dark || 0) + 1;
+      const a = Math.atan2(dy, dx); w.vx[i] = Math.cos(a) * 40; w.vy[i] = Math.sin(a) * 40;
+      if (t === 0) w.events.push({ type: 'dark', x: w.x[i], y: w.y[i] });
+    } else if (w.cool[i] <= 0 && w.rng() < pMove && (dx * dx + dy * dy) > (Z.r + 50) ** 2) {
+      const [x, y] = freePoint(w, 6); w.x[i] = x; w.y[i] = y; w.vx[i] = w.vy[i] = 0; // went home; someone new turns up in the light
+    }
+  }
+}
+// bots aim inside where the light will be in a few seconds
+function keepInLight(w, L) {
+  const Z = w.zone, ai = L.ai, lim = Math.max(70, zoneRadius(Z, w.t + 5) - 50 - L.rad * 0.6);
+  const dx = ai.tx - Z.cx, dy = ai.ty - Z.cy, d = Math.hypot(dx, dy);
+  if (d > lim) { ai.tx = Z.cx + dx / d * lim; ai.ty = Z.cy + dy / d * lim; ai.ti = -1; }
+}
+
 // Teams: a side holds a plaza with its combined people; the free follower goes to that side's biggest crowd there
 function teamPlazaOwner(w, p) {
   const sc = w._sideCounts; sc.fill(0);
@@ -551,12 +604,15 @@ function teamPlazaOwner(w, p) {
 // Teams anti-runaway: once a team holds more than TEAM_FAIR of everyone in crowds, its crowds start losing grip:
 // converts scatter more and the edges of its crowds drift off. Press runs 0..TEAM_PRESS_MAX.
 export const TEAM_FAIR = 0.34, TEAM_PRESS_MAX = 0.75, TEAM_SHED = 0.02;
+export const CURFEW_FAIR = 0.22;
+export const curfewPress = (share) => Math.min(TEAM_PRESS_MAX, Math.max(0, (share - CURFEW_FAIR) * 2.5));
 export const teamPress = (share) => Math.min(TEAM_PRESS_MAX, Math.max(0, (share - TEAM_FAIR) * 2.5));
 function teamPressure(w) {
   const tot = w._sideCounts; tot.fill(0); let all = 0;
   for (const L of w.leaders) if (L.alive) { tot[L.side] += L.count; all += L.count; }
   w.sidePress = w.sidePress || new Float32Array(w.nSides);
-  for (let k = 0; k < w.nSides; k++) w.sidePress[k] = all > 200 ? teamPress(tot[k] / all) : 0;
+  const cf = w.mode === 'curfew';
+  for (let k = 0; k < w.nSides; k++) w.sidePress[k] = all > 200 ? (cf ? curfewPress(tot[k] / all) : teamPress(tot[k] / all)) : 0;
   for (const L of w.leaders) L.press = w.sidePress[L.side];
 }
 

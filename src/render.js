@@ -228,6 +228,8 @@ export function render(R, w, view, dt) {
     ctx.globalAlpha = 1;
   }
 
+  if (w.zone) drawCurfew(ctx, w, t, x0, y0, x1, y1);
+
   // effects in world space
   for (let k = R.fx.length - 1; k >= 0; k--) {
     const f = R.fx[k]; f.t += dt; if (f.t >= f.life) { R.fx.splice(k, 1); continue; }
@@ -260,6 +262,26 @@ export function render(R, w, view, dt) {
     if (w.mode === 'teams') { ctx.fillStyle = w.teams[ld.side].color; ctx.fillRect(sx - tw / 2, sy + 4, tw, 3); }
     ctx.fillStyle = ld.isPlayer ? '#fff' : '#e8e4ff'; ctx.fillText(label, sx, sy);
   }
+}
+
+// Curfew: darkness outside the lit circle, a ring of street lamps, and the final circle marked faintly
+function drawCurfew(ctx, w, t, x0, y0, x1, y1) {
+  const Z = w.zone, r = Z.r;
+  const fx = Math.max(Math.abs(x0 - Z.cx), Math.abs(x1 - Z.cx)), fy = Math.max(Math.abs(y0 - Z.cy), Math.abs(y1 - Z.cy));
+  if (fx * fx + fy * fy > r * r) { // the farthest screen corner is dark
+    ctx.fillStyle = 'rgba(4,6,20,0.72)'; ctx.beginPath(); ctx.rect(x0 - 50, y0 - 50, x1 - x0 + 100, y1 - y0 + 100);
+    ctx.arc(Z.cx, Z.cy, r, 0, 6.283, true); ctx.fill('evenodd');
+  }
+  ctx.fillStyle = 'rgba(255,200,120,0.05)'; ctx.beginPath(); ctx.arc(Z.cx, Z.cy, r, 0, 6.283); ctx.fill(); // warm street light
+  ctx.strokeStyle = 'rgba(255,214,120,0.18)'; ctx.lineWidth = 26; ctx.beginPath(); ctx.arc(Z.cx, Z.cy, r - 13, 0, 6.283); ctx.stroke();
+  ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(Z.cx, Z.cy, r, 0, 6.283); ctx.stroke();
+  // lamps along the ring
+  const n = Math.max(12, Math.round(r / 45)), lit = 0.75 + 0.25 * Math.sin(t * 9);
+  ctx.fillStyle = '#fff1c4'; ctx.globalAlpha = lit; ctx.beginPath();
+  for (let k = 0; k < n; k++) { const a = k / n * 6.283 + t * 0.02, lx = Z.cx + Math.cos(a) * r, ly = Z.cy + Math.sin(a) * r;
+    if (lx < x0 - 10 || lx > x1 + 10 || ly < y0 - 10 || ly > y1 + 10) continue; ctx.moveTo(lx + 5, ly); ctx.arc(lx, ly, 5, 0, 6.283); }
+  ctx.fill(); ctx.globalAlpha = 1;
+  if (r > Z.r1 + 20) { ctx.strokeStyle = 'rgba(255,214,120,0.35)'; ctx.lineWidth = 3; ctx.setLineDash([16, 14]); ctx.beginPath(); ctx.arc(Z.cx, Z.cy, Z.r1, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); }
 }
 
 function hitsHud(R, x, y, w, h) {
@@ -295,6 +317,10 @@ export function drawHat(ctx, hat, x, y, t) {
       ctx.fillStyle = '#ffe680'; star(ctx, x + 0.5, y - 11, 2.4); break;
     case 'beanie': ctx.fillStyle = '#3d7be0'; ctx.beginPath(); ctx.arc(x, y - 3, 7, Math.PI, 0); ctx.fill();
       ctx.fillStyle = '#e8e4f0'; ctx.fillRect(x - 7.5, y - 4.5, 15, 3); ctx.beginPath(); ctx.arc(x, y - 11, 2.6, 0, 6.283); ctx.fill(); break;
+    case 'lantern': { ctx.strokeStyle = '#2a2433'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y - 9); ctx.stroke();
+      const g = 0.7 + 0.3 * Math.sin(t * 6); ctx.fillStyle = `rgba(255,200,90,${0.35 * g})`; ctx.beginPath(); ctx.arc(x, y - 14, 8, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#2a2433'; ctx.fillRect(x - 4, y - 20, 8, 2); ctx.fillRect(x - 4, y - 10, 8, 2);
+      ctx.fillStyle = '#ffd27a'; ctx.fillRect(x - 3, y - 18, 6, 8); break; }
     case 'headphones': ctx.strokeStyle = '#e8e4f0'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(x, y - 1, 8, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
       ctx.fillStyle = '#ff4f7a'; ctx.fillRect(x - 10, y - 4, 4, 7); ctx.fillRect(x + 6, y - 4, 4, 7); break;
   }
@@ -309,6 +335,9 @@ export function renderMinimap(mctx, w, size, meId) {
   for (const b of w.blocks) if (b.rect && b.type !== 'river') mctx.fillRect(b.rect.x0 * s, b.rect.y0 * s, (b.rect.x1 - b.rect.x0) * s, (b.rect.y1 - b.rect.y0) * s);
   if (w.map === 'river') { mctx.fillStyle = 'rgba(80,170,220,0.45)'; mctx.fillRect(1380 * s, 0, 240 * s, size);
     mctx.fillStyle = 'rgba(200,180,150,0.8)'; for (const B of [600, 1500, 2400]) mctx.fillRect(1370 * s, (B - 48) * s, 260 * s, 96 * s); }
+  if (w.zone) { const Z = w.zone; mctx.fillStyle = 'rgba(0,0,10,0.55)'; mctx.beginPath(); mctx.rect(0, 0, size, size); mctx.arc(Z.cx * s, Z.cy * s, Z.r * s, 0, 6.283, true); mctx.fill('evenodd');
+    mctx.strokeStyle = '#ffd27a'; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.arc(Z.cx * s, Z.cy * s, Z.r * s, 0, 6.283); mctx.stroke();
+    mctx.strokeStyle = 'rgba(255,214,120,0.5)'; mctx.setLineDash([3, 3]); mctx.beginPath(); mctx.arc(Z.cx * s, Z.cy * s, Z.r1 * s, 0, 6.283); mctx.stroke(); mctx.setLineDash([]); }
   for (const p of w.plazas) { const b = w.blocks[p.block]; mctx.strokeStyle = p.owner >= 0 ? w.leaders[p.owner].color : 'rgba(255,255,255,0.4)'; mctx.lineWidth = 1.5;
     mctx.strokeRect(b.x0 * s, b.y0 * s, (b.x1 - b.x0) * s, (b.y1 - b.y0) * s); }
   for (const L of w.leaders) {

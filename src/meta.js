@@ -19,7 +19,7 @@ export const COLORS = [
 export const HATS = [
   { id: 'none', name: 'Bare' }, { id: 'cap', name: 'Cap' }, { id: 'party', name: 'Party hat' }, { id: 'tophat', name: 'Top hat' },
   { id: 'flower', name: 'Flower' }, { id: 'horns', name: 'Horns' }, { id: 'halo', name: 'Halo' }, { id: 'crown', name: 'Crown' },
-  { id: 'wizard', name: 'Wizard hat' }, { id: 'beanie', name: 'Beanie' }, { id: 'headphones', name: 'Headset' },
+  { id: 'wizard', name: 'Wizard hat' }, { id: 'beanie', name: 'Beanie' }, { id: 'headphones', name: 'Headset' }, { id: 'lantern', name: 'Lantern' },
 ];
 export const TRAILS = [{ id: 'none', name: 'None' }, { id: 'dust', name: 'Dust' }, { id: 'confetti', name: 'Confetti' }, { id: 'stars', name: 'Stars' }, { id: 'hearts', name: 'Hearts' },
   { id: 'notes', name: 'Notes' }, { id: 'bubbles', name: 'Bubbles' }];
@@ -51,6 +51,7 @@ export const ACHS = [
   ['conv300', 'Silver Tongue', 'Win over 300 rival members in one round', 'trail', 'bubbles'],
   ['daily1', 'Daily Paper', 'Meet the Daily goal', 'hat', 'beanie'],
   ['streak5', 'On a Roll', 'Reach a 5-day Daily streak', 'color', 'sunset'],
+  ['nightOwl', 'Night Owl', 'Finish top 3 in a Curfew round', 'hat', 'lantern'],
   ['collector', 'Collector', 'Earn 15 other awards', 'color', 'rainbow'],
 ];
 
@@ -67,15 +68,16 @@ export function load() {
   const out = { ...d, ...s, best: { ...d.best, ...(s.best || {}) }, wins: { ...d.wins, ...(s.wins || {}) }, ach: { ...(s.ach || {}) } };
   if (!COLORS.some(c => c.id === out.color)) out.color = 'coral';
   if (!['city', 'festival', 'river'].includes(out.map)) out.map = 'city';
-  if (out.mode !== 'ffa' && out.mode !== 'teams') out.mode = 'ffa';
+  if (!['ffa', 'teams', 'curfew'].includes(out.mode)) out.mode = 'ffa';
   if (typeof out.teamWins !== 'number') out.teamWins = 0;
   out.daily = { ...d.daily, ...(s.daily && typeof s.daily === 'object' ? s.daily : {}) };
   if (!HATS.some(c => c.id === out.hat)) out.hat = 'none';
   if (!TRAILS.some(c => c.id === out.trail)) out.trail = 'none';
   return out;
 }
+export const modeName = (m) => m === 'teams' ? 'Teams' : m === 'curfew' ? 'Curfew' : 'free-for-all';
 // city bests keep the v1 keys (best.easy etc.); festival bests are best['festival:normal']; Teams bests are best['teams:city:normal']
-export const bestKey = (map, diff, mode) => mode === 'teams' ? `teams:${map}:${diff}` : map !== 'city' ? `${map}:${diff}` : diff;
+export const bestKey = (map, diff, mode) => mode === 'teams' || mode === 'curfew' ? `${mode}:${map}:${diff}` : map !== 'city' ? `${map}:${diff}` : diff;
 export const mapName = (m) => m === 'festival' ? 'Festival' : m === 'river' ? 'Riverside' : 'City';
 export function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage full or blocked */ } }
 
@@ -158,6 +160,7 @@ export function checkEnd(s, w, rank, mvp) {
     if (rank === 1) give(w.diff === 'easy' ? 'winE' : w.diff === 'normal' ? 'winN' : 'winH');
     if (rank === 1 && w.map === 'festival') give('festWin');
     if (p.stats.absorbed > 0 && rank <= 3) give('comeback');
+    if (w.mode === 'curfew' && rank <= 3) give('nightOwl');
   }
   if (s.rounds >= 10) give('rounds10');
   if (p.stats.absorbed === 0 && w.diff !== 'easy') give('clean');

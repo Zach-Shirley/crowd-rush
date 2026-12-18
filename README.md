@@ -10,12 +10,13 @@ A browser .io game about growing a crowd. You are one person running through a c
 - **Absorb:** a leader whose crowd is tiny next to a rival's gets swallowed, crowd and all.
 - Three maps: **City** (streets, buildings, four plazas), **Riverside** (the city split by a river that only three bridges cross; bots route over the bridges) and **Festival** (an open fairground of stalls, four tents and a Main Stage that pays double). The open fair is easier to farm, so its bots are sharper and there are 5 more of them on Easy and Normal.
 - **Teams mode:** four colour teams of equal size (yours takes your colour). Teammates never tug or absorb each other, bots pile into a teammate's clash when together they outnumber the rival, and plazas go to the team with the most people there. Most people in a team at the end wins. A team holding more than about a third of everyone in crowds starts losing its grip (converts scatter more and its crowds' edges drift off).
+- **Curfew mode:** free-for-all where, after 25 s, the street lights go out from the edges and the lit circle shrinks (to 430 px radius by 2:10) towards one plaza chosen by the seed. Followers in the dark drift home (18% a second each), wanderers in the dark reappear in the light, dark plazas pay nothing, and bots aim for where the light will be in 5 s.
 - **Daily:** one seeded round per local day (same city and rivals for everyone), rotating City/Festival/Riverside and free-for-all/Teams on Normal (Riverside joins from 2026-12-18). Meet the goal (top 3, or your team 1st) on days in a row for a streak; retries are unlimited.
-- Easy / Normal / Hard: 20 / 28 / 36 bots on City (Teams rounds to equal teams). 26 awards unlock crowd colours (including an animated Rainbow), hats and trails.
+- Easy / Normal / Hard: 20 / 28 / 36 bots on City (Teams rounds to equal teams). 27 awards unlock crowd colours (including an animated Rainbow), hats and trails.
 - Bots only. No server, no accounts. Saves live in localStorage under `crowd-rush.save`.
 
 Controls: drag anywhere (touch), mouse or WASD (desktop), Space to chant, P/Esc to pause, M to mute.
 
-Plain HTML, CSS and ES modules, with no build step. `node scripts/sim.mjs [easy|normal|hard] [seeds]` runs headless bot rounds for balance and timing. `node scripts/balance.mjs <diffs> <seeds> <gather|hunter> <city|festival|river> [ffa|teams]` plays a scripted player (a greedy gatherer, or a hunter that chases beatable crowds, takes plazas and chants) against the bots.
+Plain HTML, CSS and ES modules, with no build step. `node scripts/sim.mjs [easy|normal|hard] [seeds]` runs headless bot rounds for balance and timing. `node scripts/balance.mjs <diffs> <seeds> <gather|hunter> <city|festival|river> [ffa|teams|curfew]` plays a scripted player (a greedy gatherer, or a hunter that chases beatable crowds, takes plazas and chants) against the bots.
 
 All rights reserved; source is public to read.

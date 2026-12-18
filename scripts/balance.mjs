@@ -1,11 +1,11 @@
 // Balance harness: a scripted "focused player" (greedy nearest-neutral, flees bigger crowds, chants in clashes)
 // plays full rounds against the bots. Reports player rank and how far the leader runs away from the pack.
-import { createWorld, step, standings, teamStandings, respawnPlayer, chant } from '../src/sim.js';
+import { createWorld, step, standings, teamStandings, respawnPlayer, chant, zoneRadius } from '../src/sim.js';
 const diffs = process.argv[2] ? process.argv[2].split(',') : ['easy', 'normal', 'hard'];
 const seeds = +(process.argv[3] || 6);
 const style = process.argv[4] || 'gather';      // gather | hunter
 const map = process.argv[5] || 'city';           // city | festival
-const mode = process.argv[6] || 'ffa';           // ffa | teams
+const mode = process.argv[6] || 'ffa';           // ffa | teams | curfew
 // hunter: what a skilled human does: farms wanderers early, then chases crowds it can beat,
 // takes plazas when big, chants to finish a tug it would otherwise lose or stall
 function hunter(w) {
@@ -33,9 +33,17 @@ function brain(w) {
   for (const o of w.leaders) { if (o === p || !o.alive || o.side === p.side) continue; const d = Math.hypot(o.x - p.x, o.y - p.y);
     if (o.count > p.count * 1.1 && d < o.rad + p.rad + 200) { fx += (p.x - o.x) / d * 3; fy += (p.y - o.y) / d * 3; } }
   let bd = 1e9, bx = p.x, by = p.y;
-  for (let i = 0; i < w.n; i++) { if (w.team[i] !== -1) continue; const d = (w.x[i] - p.x) ** 2 + (w.y[i] - p.y) ** 2; if (d < bd) { bd = d; bx = w.x[i]; by = w.y[i]; } }
+  const Z = w.zone, zl = Z ? (zoneRadius(Z, w.t + 5) - 60) ** 2 : 0;
+  for (let i = 0; i < w.n; i++) { if (w.team[i] !== -1) continue; if (Z && (w.x[i] - Z.cx) ** 2 + (w.y[i] - Z.cy) ** 2 > zl) continue; const d = (w.x[i] - p.x) ** 2 + (w.y[i] - p.y) ** 2; if (d < bd) { bd = d; bx = w.x[i]; by = w.y[i]; } }
   const d = Math.sqrt(bd) || 1; let dx = (bx - p.x) / d + fx, dy = (by - p.y) / d + fy; const m = Math.hypot(dx, dy) || 1;
   return { dx: dx / m, dy: dy / m, chant: w.contact[0] >= 0 && p.chantCd <= 0 };
+}
+// Curfew: a sensible player stays where the light will still be in a few seconds
+function light(w, inp) {
+  const p = w.leaders[0], Z = w.zone, lim = Math.max(60, zoneRadius(Z, w.t + 5) - 60 - p.rad * 0.6);
+  const dx = p.x - Z.cx, dy = p.y - Z.cy, d = Math.hypot(dx, dy) || 1;
+  if (d > lim) { inp.dx = -dx / d; inp.dy = -dy / d; }
+  else if (d > lim - 80 && inp.dx * dx + inp.dy * dy > 0) { const k = (inp.dx * dx + inp.dy * dy) / d; inp.dx -= dx / d * k; inp.dy -= dy / d * k; }
 }
 for (const diff of diffs) {
   const ranks = [], ratios = [], tops = [], shares = [], pc = [];
@@ -43,7 +51,7 @@ for (const diff of diffs) {
     const w = createWorld({ seed: s * 7919 + (+process.env.SEEDOFF || 0), diff, map, mode }); let inp = null, dead = 0, f = 0;
     while (!w.over) {
       if (w.playerDead) { dead += 1 / 60; if (dead > 1.5) { respawnPlayer(w); dead = 0; } }
-      if (f++ % 6 === 0 && !w.playerDead) inp = style === 'hunter' ? hunter(w) : brain(w);
+      if (f++ % 6 === 0 && !w.playerDead) { inp = style === 'hunter' ? hunter(w) : brain(w); if (w.zone) light(w, inp); }
       step(w, 1 / 60, w.playerDead ? null : inp); if (inp) inp.chant = false;
     }
     if (mode === 'teams') { const ts = teamStandings(w), tt = ts.reduce((a, e) => a + e.count, 0);
