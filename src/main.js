@@ -200,7 +200,7 @@ function coach() {
   if (!w) { el.classList.add('hidden'); return; }
   const me = w.leaders[0], t = w.t; let msg = '';
   if (me.alive && me.count > 350 && !S.seenShed) { S.seenShed = true; M.save(S); shedHintT = 6; }
-  if (daily && w.t < 6) { el.textContent = `Daily: the same city and rivals for everyone today. Goal: ${M.dailyGoalText(daily)}.`; el.classList.remove('hidden'); return; }
+  if (daily && w.t < 6) { el.textContent = `Daily: the same map and rivals for everyone today. Goal: ${M.dailyGoalText(daily)}.`; el.classList.remove('hidden'); return; }
   if (teamHintT > 0 && t < 7) { el.textContent = 'Teams: your colour family are teammates. Gang up on the other colours.'; el.classList.remove('hidden'); return; }
   if (w.zone) {
     if (t < ZONE_T0) { el.textContent = `Curfew: the lights go out from the edges in ${Math.ceil(ZONE_T0 - t)} s. Stay inside the lit circle.`; el.classList.remove('hidden'); return; }

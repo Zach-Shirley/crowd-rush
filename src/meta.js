@@ -20,6 +20,7 @@ export const HATS = [
   { id: 'none', name: 'Bare' }, { id: 'cap', name: 'Cap' }, { id: 'party', name: 'Party hat' }, { id: 'tophat', name: 'Top hat' },
   { id: 'flower', name: 'Flower' }, { id: 'horns', name: 'Horns' }, { id: 'halo', name: 'Halo' }, { id: 'crown', name: 'Crown' },
   { id: 'wizard', name: 'Wizard hat' }, { id: 'beanie', name: 'Beanie' }, { id: 'headphones', name: 'Headset' }, { id: 'lantern', name: 'Lantern' },
+  { id: 'straw', name: 'Straw hat' },
 ];
 export const TRAILS = [{ id: 'none', name: 'None' }, { id: 'dust', name: 'Dust' }, { id: 'confetti', name: 'Confetti' }, { id: 'stars', name: 'Stars' }, { id: 'hearts', name: 'Hearts' },
   { id: 'notes', name: 'Notes' }, { id: 'bubbles', name: 'Bubbles' }];
@@ -52,6 +53,7 @@ export const ACHS = [
   ['daily1', 'Daily Paper', 'Meet the Daily goal', 'hat', 'beanie'],
   ['streak5', 'On a Roll', 'Reach a 5-day Daily streak', 'color', 'sunset'],
   ['nightOwl', 'Night Owl', 'Finish top 3 in a Curfew round', 'hat', 'lantern'],
+  ['islander', 'Island Life', 'Finish top 3 on the Isle (your team 1st in Teams)', 'hat', 'straw'],
   ['collector', 'Collector', 'Earn 15 other awards', 'color', 'rainbow'],
 ];
 
@@ -118,12 +120,15 @@ const SETUPS = [['city', 'ffa'], ['festival', 'teams'], ['festival', 'ffa'], ['c
 // from 2026-12-18 Riverside joins: a six-day cycle (days before keep the old four-day cycle)
 const SETUPS6 = [['festival', 'teams'], ['river', 'ffa'], ['city', 'teams'], ['festival', 'ffa'], ['river', 'teams'], ['city', 'ffa']];
 const SIX_FROM = '2026-12-18';
+// from 2026-12-19 Isle joins: an eight-day cycle (days before keep their setups)
+const SETUPS8 = [['isle', 'ffa'], ['city', 'teams'], ['festival', 'ffa'], ['river', 'teams'], ['city', 'ffa'], ['isle', 'teams'], ['festival', 'teams'], ['river', 'ffa']];
+const EIGHT_FROM = '2026-12-19';
 const pad = (n) => String(n).padStart(2, '0');
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const dayNum = (key) => { const [y, m, dd] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, dd) / 864e5); };
 export function dailySetup(key = dayKey()) {
-  const n = dayNum(key), d6 = n - dayNum(SIX_FROM);
-  const [map, mode] = d6 >= 0 ? SETUPS6[d6 % 6] : SETUPS[((n % 4) + 4) % 4];
+  const n = dayNum(key), d6 = n - dayNum(SIX_FROM), d8 = n - dayNum(EIGHT_FROM);
+  const [map, mode] = d8 >= 0 ? SETUPS8[d8 % 8] : d6 >= 0 ? SETUPS6[d6 % 6] : SETUPS[((n % 4) + 4) % 4];
   let h = 2166136261; for (const ch of 'crowd-rush:' + key) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
   return { key, seed: h >>> 0, map, mode, diff: 'normal', goal: mode === 'teams' ? 1 : 3 };
 }
@@ -156,11 +161,13 @@ export function checkEnd(s, w, rank, mvp) {
   if (w.mode === 'teams') {
     if (rank === 1) give('teamWin');
     if (mvp) give('mvp');
+    if (rank === 1 && w.map === 'isle') give('islander');
   } else {
     if (rank === 1) give(w.diff === 'easy' ? 'winE' : w.diff === 'normal' ? 'winN' : 'winH');
     if (rank === 1 && w.map === 'festival') give('festWin');
     if (p.stats.absorbed > 0 && rank <= 3) give('comeback');
     if (w.mode === 'curfew' && rank <= 3) give('nightOwl');
+    if (w.map === 'isle' && rank <= 3) give('islander');
   }
   if (s.rounds >= 10) give('rounds10');
   if (p.stats.absorbed === 0 && w.diff !== 'easy') give('clean');

@@ -342,6 +342,8 @@ export function drawHat(ctx, hat, x, y, t) {
       ctx.fillStyle = '#ffe680'; star(ctx, x + 0.5, y - 11, 2.4); break;
     case 'beanie': ctx.fillStyle = '#3d7be0'; ctx.beginPath(); ctx.arc(x, y - 3, 7, Math.PI, 0); ctx.fill();
       ctx.fillStyle = '#e8e4f0'; ctx.fillRect(x - 7.5, y - 4.5, 15, 3); ctx.beginPath(); ctx.arc(x, y - 11, 2.6, 0, 6.283); ctx.fill(); break;
+    case 'straw': ctx.fillStyle = '#e8c870'; ctx.beginPath(); ctx.ellipse(x, y - 5, 10, 3, 0, 0, 6.283); ctx.fill(); ctx.fillStyle = '#d9b45a'; ctx.beginPath(); ctx.arc(x, y - 6, 5.5, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#c0283c'; ctx.fillRect(x - 5.5, y - 7.5, 11, 2); break;
     case 'lantern': { ctx.strokeStyle = '#2a2433'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y - 9); ctx.stroke();
       const g = 0.7 + 0.3 * Math.sin(t * 6); ctx.fillStyle = `rgba(255,200,90,${0.35 * g})`; ctx.beginPath(); ctx.arc(x, y - 14, 8, 0, 6.283); ctx.fill();
       ctx.fillStyle = '#2a2433'; ctx.fillRect(x - 4, y - 20, 8, 2); ctx.fillRect(x - 4, y - 10, 8, 2);
