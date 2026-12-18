@@ -59,7 +59,7 @@ function endRound() {
       `<div class="resTeams">${ts.map((e, i) => `<span class="${e.isMine ? 'me' : ''}"><i style="background:${e.color}"></i>${i + 1}. ${esc(e.name)} <b>${e.count}</b></span>`).join('')}</div>`;
   } else {
     $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
-    $('resBig').innerHTML = `${final}<small>people in your crowd · #${rank} of ${st.length} · ${where}</small>`;
+    $('resBig').innerHTML = `${final}<small>${final === 0 && w.playerDead ? `your crowd was absorbed by ${esc(w.leaders[w.captor].name)}` : 'people in your crowd'} · #${rank} of ${st.length} · ${where}</small>`;
   }
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],

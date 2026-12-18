@@ -453,7 +453,7 @@ export function clearLine(w, x0, y0, x1, y1) {
 function recruit(w, i, t) {
   if (w.cool[i] > 0 && w.tseq[i] === t) return; // just walked away from this crowd
   const pr = w.zone ? w.leaders[t].press : 0;
-  if (pr > 0 && w.rng() < pr * 0.6) { w.tseq[i] = t; w.cool[i] = 2; return; } // Curfew: a crowd hogging the light puts people off
+  if (pr > 0 && w.rng() < pr * 0.9) { w.tseq[i] = t; w.cool[i] = 2; return; } // Curfew: a crowd hogging the light puts people off
   w.team[i] = t; w.tseq[i] = -1; w.cool[i] = 0.3;
   const L = w.leaders[t]; L.stats.recruits++; L.count++;
   if (t === 0) w.events.push({ type: 'recruit', x: w.x[i], y: w.y[i] });
@@ -604,8 +604,8 @@ function teamPlazaOwner(w, p) {
 // Teams anti-runaway: once a team holds more than TEAM_FAIR of everyone in crowds, its crowds start losing grip:
 // converts scatter more and the edges of its crowds drift off. Press runs 0..TEAM_PRESS_MAX.
 export const TEAM_FAIR = 0.34, TEAM_PRESS_MAX = 0.75, TEAM_SHED = 0.02;
-export const CURFEW_FAIR = 0.22;
-export const curfewPress = (share) => Math.min(TEAM_PRESS_MAX, Math.max(0, (share - CURFEW_FAIR) * 2.5));
+export const CURFEW_FAIR = 0.15, CURFEW_PRESS_MAX = 0.85;
+export const curfewPress = (share) => Math.min(CURFEW_PRESS_MAX, Math.max(0, (share - CURFEW_FAIR) * 2.5));
 export const teamPress = (share) => Math.min(TEAM_PRESS_MAX, Math.max(0, (share - TEAM_FAIR) * 2.5));
 function teamPressure(w) {
   const tot = w._sideCounts; tot.fill(0); let all = 0;

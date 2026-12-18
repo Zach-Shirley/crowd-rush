@@ -176,6 +176,9 @@ export function render(R, w, view, dt) {
     }
   }
 
+  // Curfew darkness goes under the people so every crowd stays readable in the dark
+  if (w.zone) drawCurfew(ctx, w, t, x0, y0, x1, y1);
+
   // people, bucketed by team (one path per colour)
   const L = w.leaders, nt = L.length + 1;
   if (!R.buckets || R.buckets.length < w.n) R.buckets = new Int32Array(Math.max(4096, w.n * 2));
@@ -227,8 +230,6 @@ export function render(R, w, view, dt) {
     drawHat(ctx, ld.isPlayer ? ld.hat : botHat(ld), ld.x, ld.y, t);
     ctx.globalAlpha = 1;
   }
-
-  if (w.zone) drawCurfew(ctx, w, t, x0, y0, x1, y1);
 
   // effects in world space
   for (let k = R.fx.length - 1; k >= 0; k--) {
