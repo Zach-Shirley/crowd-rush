@@ -46,10 +46,11 @@ function light(w, inp) {
   else if (d > lim - 80 && inp.dx * dx + inp.dy * dy > 0) { const k = (inp.dx * dx + inp.dy * dy) / d; inp.dx -= dx / d * k; inp.dy -= dy / d * k; }
 }
 for (const diff of diffs) {
-  const ranks = [], ratios = [], tops = [], shares = [], pc = [];
+  let late = 0, runs = 0; const ranks = [], ratios = [], tops = [], shares = [], pc = [];
   for (let s = 1; s <= seeds; s++) {
-    const w = createWorld({ seed: s * 7919 + (+process.env.SEEDOFF || 0), diff, map, mode }); let inp = null, dead = 0, f = 0;
+    const w = createWorld({ seed: s * 7919 + (+process.env.SEEDOFF || 0), diff, map, mode }); let inp = null, dead = 0, f = 0; runs++;
     while (!w.over) {
+      if (w.playerDead && dead === 0 && w.t > 90) late++;
       if (w.playerDead) { dead += 1 / 60; if (dead > 1.5) { respawnPlayer(w); dead = 0; } }
       if (f++ % 6 === 0 && !w.playerDead) { inp = style === 'hunter' ? hunter(w) : brain(w); if (w.zone) light(w, inp); }
       step(w, 1 / 60, w.playerDead ? null : inp); if (inp) inp.chant = false;
@@ -62,5 +63,5 @@ for (const diff of diffs) {
     tops.push(st[0].count); ratios.push(+(st[0].count / Math.max(1, st[1].count)).toFixed(2)); shares.push(Math.round(st[0].count / tot * 100));
   }
   const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
-  console.log(`${map} ${mode} ${style} ${diff}: ${mode === 'teams' ? 'team' : 'player'} ranks ${ranks.join(',')} (median ${med(ranks)}), player final ${pc.join(',')} | winner ${tops.join(',')} | top/2nd ${ratios.join(',')} | winner share% ${shares.join(',')}`);
+  console.log(`${map} ${mode} ${style} ${diff}: ${mode === 'teams' ? 'team' : 'player'} ranks ${ranks.join(',')} (median ${med(ranks)}), player final ${pc.join(',')} | winner ${tops.join(',')} | top/2nd ${ratios.join(',')} | winner share% ${shares.join(',')} | absorbed after 1:30: ${late} in ${runs} rounds`);
 }

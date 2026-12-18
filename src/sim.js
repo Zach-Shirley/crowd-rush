@@ -411,7 +411,7 @@ export function step(w, dt, input) {
         if (t === L.id) continue;
         if ((x[i] - L.x) ** 2 + (y[i] - L.y) ** 2 > 11 * 11) continue;
         if (t < 0) recruit(w, i, L.id);
-        else if (L.grace <= 0 && captor < 0 && w.side[t] !== L.side && L0[t].alive && (L.count === 0 ? L0[t].count >= 2 : effs[L.id] < 0.25 * effs[t])) captor = t;
+        else if (L.grace <= 0 && captor < 0 && w.side[t] !== L.side && L0[t].alive && (L.count === 0 ? L0[t].count >= 2 : effs[L.id] < 0.25 * (1 - (w.zone ? L0[t].press || 0 : 0)) * effs[t])) captor = t;
       }
     }
     if (captor >= 0) capture(w, L, L0[captor]);
@@ -553,7 +553,7 @@ function plazaStep(w, dt) {
 // ---------- Curfew: the street lights go out from the edges ----------
 // the lit circle holds still for ZONE_T0 s, then shrinks to ZONE_R1 by ZONE_T1. In the dark, followers drift home
 // (become wanderers) and wanderers leave for the lit streets.
-export const ZONE_T0 = 25, ZONE_T1 = 130, ZONE_R1 = 560, DARK_LEAVE = 0.18;
+export const ZONE_T0 = 25, ZONE_T1 = 140, ZONE_R1 = 650, DARK_LEAVE = 0.18;
 export function zoneRadius(Z, t) {
   if (t <= ZONE_T0) return Z.r0;
   const f = Math.min(1, (t - ZONE_T0) / (ZONE_T1 - ZONE_T0));
@@ -605,7 +605,7 @@ function teamPlazaOwner(w, p) {
 // converts scatter more and the edges of its crowds drift off. Press runs 0..TEAM_PRESS_MAX.
 export const TEAM_FAIR = 0.34, TEAM_PRESS_MAX = 0.75, TEAM_SHED = 0.02;
 export const CURFEW_FAIR = 0.15, CURFEW_PRESS_MAX = 0.85;
-export const curfewPress = (share) => Math.min(CURFEW_PRESS_MAX, Math.max(0, (share - CURFEW_FAIR) * 2.5));
+export const curfewPress = (share) => Math.min(CURFEW_PRESS_MAX, Math.max(0, (share - CURFEW_FAIR) * 4));
 export const teamPress = (share) => Math.min(TEAM_PRESS_MAX, Math.max(0, (share - TEAM_FAIR) * 2.5));
 function teamPressure(w) {
   const tot = w._sideCounts; tot.fill(0); let all = 0;
