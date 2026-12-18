@@ -137,7 +137,7 @@ function handleEvents() {
         const cap = w.leaders[e.captor], vic = w.leaders[e.victim];
         addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 80, life: 0.8 }, cap.color);
         if (e.captor === 0) { sfx.capture(); addFx(R, { x: e.x, y: e.y - 10, kind: 'text', txt: `+${e.moved + 1} ${vic.name}`, life: 1.2 }, '#ffe08a'); toast(`You absorbed ${vic.name}'s crowd (+${e.moved + 1})`, 'info'); }
-        if (e.victim === 0) { sfx.absorbed(); showDead(cap); }
+        if (e.victim === 0) { sfx.absorbed(); showDead(cap, e); }
         break;
       }
       case 'plaza':
@@ -163,9 +163,10 @@ function trailFx(dt) {
   else if (S.trail === 'stars') addFx(R, { x: bx, y: by, kind: 'star', big: true, life: 0.6, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20 }, '#ffe680');
 }
 
-function showDead(cap) {
+function showDead(cap, e) {
   $('deadTitle').textContent = `Absorbed by ${cap.name}!`;
-  $('deadText').textContent = `Your crowd joined theirs. Rejoin with a fresh start: ${Math.ceil(ROUND - w.t)} s left on the clock.`;
+  const me = w.leaders[0], lost = e ? e.moved + e.freed : 0;
+  $('deadText').textContent = `${lost ? `You had ${lost}: ${e.moved} joined them, ${e.freed} scattered back into the streets. ` : 'Your crowd joined theirs. '}Your peak this round: ${me.stats.peak}. Rejoin with a fresh start: ${Math.ceil(ROUND - w.t)} s left on the clock.`;
   showOnly('deadPanel');
 }
 
