@@ -45,7 +45,8 @@ function endRound() {
   const mvp = !!ts && final > 0 && mates.every(L => L.count <= final);
   S.rounds++; S.totalRecruits += me.stats.recruits; S.seenHelp = true;
   const bk = M.bestKey(w.map, w.diff, w.mode);
-  if (final > (S.best[bk] || 0)) S.best[bk] = final;
+  const prevBest = S.best[bk] || 0, newBest = final > prevBest && prevBest > 0; // only after a first score, so it means something
+  if (final > prevBest) S.best[bk] = final;
   if (rank === 1) { if (ts) S.teamWins++; else S.wins[w.diff] = (S.wins[w.diff] || 0) + 1; }
   const dr = daily ? M.recordDaily(S, daily, rank, final) : null;
   const got = M.checkEnd(S, w, rank, mvp); got.forEach(id => onAch(id, true));
@@ -61,10 +62,11 @@ function endRound() {
     $('resTitle').textContent = rank === 1 ? 'Biggest crowd in town!' : rank <= 3 ? `Podium: #${rank}` : `You placed #${rank}`;
     $('resBig').innerHTML = `${final}<small>${final === 0 && w.playerDead ? `your crowd was absorbed by ${esc(w.leaders[w.captor].name)} (peak ${me.stats.peak})` : 'people in your crowd'} · #${rank} of ${w.leaders.length} · ${where}</small>`;
   }
+  if (newBest) $('resBig').insertAdjacentHTML('beforeend', `<div class="newBest">🏆 New best${ts ? ' (you brought)' : ''}: ${final}, was ${prevBest}</div>`);
   const s = me.stats;
   $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
     ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], ...(w.zone ? [['Went home in the dark', s.dark || 0], ['Drifted off (big crowd)', s.shed || 0]] : []), ['Best final', S.best[bk] || 0]]
-    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+    .map(([a, b]) => `<div${newBest && a === 'Best final' ? ' class="hl"' : ''}><span>${a}</span><b>${b}</b></div>`).join('');
   $('resDaily').classList.toggle('hidden', !dr);
   if (dr) $('resDaily').innerHTML = dr.met ? `📅 Daily goal met${dr.first ? '' : ' (already counted today)'} · 🔥 ${dr.streak}-day streak`
     : `📅 Daily goal: ${M.dailyGoalText(daily)}. Not this time: try again, unlimited tries today. 🔥 ${dr.streak}`;
@@ -213,7 +215,7 @@ function coach() {
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
-  if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into grey people to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into grey people to recruit them.';
+  if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into white people to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into white people to recruit them.';
   else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
   else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
   else if (t < 46) msg = touch ? 'Tap CHANT when crowds clash: you count 1.5× for 3 s.' : 'Press Space to CHANT when crowds clash: you count 1.5× for 3 s.';
