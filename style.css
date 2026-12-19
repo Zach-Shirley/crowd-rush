@@ -31,6 +31,7 @@ button.icon { width: 42px; height: 42px; padding: 0; font-size: 18px; background
 
 #btnChant { position: absolute; right: calc(18px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; background: #2a2840dd; border: 2px solid #ffffff33; overflow: hidden; font-weight: 800; font-size: 14px; letter-spacing: 1px; }
 #btnChant span { position: relative; z-index: 2; }
+#btnChant small { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: 0; opacity: .85; margin-top: 2px; font-variant-numeric: tabular-nums; }
 #btnChant i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: var(--me, #ff5a5f); opacity: .55; z-index: 1; }
 #btnChant.cool span { opacity: .55; }
 #btnChant.on { box-shadow: 0 0 22px var(--me, #ff5a5f); }

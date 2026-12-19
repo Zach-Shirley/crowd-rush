@@ -30,7 +30,7 @@ function startRound(isDaily = !!daily) {
   w = createWorld({ seed: daily ? daily.seed : undefined, diff: cfg.diff, map: cfg.map, mode: cfg.mode, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
   R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
   document.documentElement.style.setProperty('--me', c.c);
-  state = 'play'; paused = false; toastQ = []; toastBusy = 0; danger = null; R.danger = null; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
+  state = 'play'; paused = false; toastQ = []; toastBusy = 0; chantTipT = 0; chantTipDone = false; danger = null; R.danger = null; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
   drainT = 0; drainN = 0; drainWin = 0; drainCd = 0;
   teamHintT = cfg.mode === 'teams' && !S.seenTeams ? 8 : 0; if (teamHintT) { S.seenTeams = true; M.save(S); }
   showOnly(null); $('hud').classList.remove('hidden');
@@ -67,8 +67,8 @@ function endRound() {
   }
   if (newBest) $('resBig').insertAdjacentHTML('beforeend', `<div class="newBest">🏆 New best${ts ? ' (you brought)' : ''}: ${final}, was ${prevBest}</div>`);
   const s = me.stats;
-  $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won over', s.converts], ['Lost', s.lost],
-    ['Leaders absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['Times absorbed', s.absorbed], ...(w.zone ? [['Went home in the dark', s.dark || 0], ['Drifted off (big crowd)', s.shed || 0]] : []), ['Best final', S.best[bk] || 0]]
+  $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited (white)', s.recruits], ['Won from rivals', s.converts], ['Lost to rivals', s.lost],
+    ['Rivals you absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['You were absorbed', s.absorbed], ...(w.zone ? [['Went home in the dark', s.dark || 0], ['Drifted off (big crowd)', s.shed || 0]] : []), ['Best final', S.best[bk] || 0]]
     .map(([a, b]) => `<div${newBest && a === 'Best final' ? ' class="hl"' : ''}><span>${a}</span><b>${b}</b></div>`).join('');
   $('resDaily').classList.toggle('hidden', !dr);
   if (dr) $('resDaily').innerHTML = dr.met ? `📅 Daily goal met${dr.first ? '' : ' (already counted today)'} · 🔥 ${dr.streak}-day streak`
@@ -90,7 +90,7 @@ function onAch(id, quiet) {
   roundUnlocks.push(id); if (!quiet) toast(`🏅 ${a[1]} · ${rewardName(a)} unlocked`); sfx.ach();
 }
 // in a round, toasts queue and show one at a time (held while a bigger crowd is on you); menus show them at once
-let toastQ = [], toastBusy = 0;
+let toastQ = [], toastBusy = 0, chantTipT = 0, chantTipDone = false;
 function toast(msg, cls = '') {
   if (state !== 'play') return showToast(msg, cls, 3200);
   toastQ = toastQ.filter(q => q.msg !== msg); toastQ.push({ msg, cls, at: performance.now() });
@@ -243,13 +243,14 @@ function coach() {
     if (me.alive && !inLight(w, me.x, me.y)) { el.textContent = 'You are in the dark: your followers are going home. Get back into the light!'; el.classList.remove('hidden'); return; }
   }
   if (drainT > 0) { drainT -= 0.15; el.textContent = me.count < 5 ? 'A bigger crowd won your people over. Keep away from big crowds and regrow from white wanderers.' : 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }
+  if (chantTipT > 0) { chantTipT -= 0.15; el.textContent = matchMedia('(pointer: coarse)').matches ? 'Crowds are clashing! Tap CHANT: for 3 s your crowd counts 1.5× in the tug.' : 'Crowds are clashing! Press Space to CHANT: for 3 s your crowd counts 1.5× in the tug.'; el.classList.remove('hidden'); return; }
+  if (!chantTipDone && !w.zone && S.rounds < 3 && me.alive && me.count >= 4 && me.chantCd <= 0 && w.leaders.some(L => L.alive && L !== me && L.side !== me.side && L.count >= 4 && Math.hypot(L.x - me.x, L.y - me.y) < me.rad + L.rad + 20)) { chantTipDone = true; chantTipT = 4.5; }
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
   if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into white people to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into white people to recruit them.';
   else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
   else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
-  else if (t < 46) msg = touch ? 'Tap CHANT when crowds clash: you count 1.5× for 3 s.' : 'Press Space to CHANT when crowds clash: you count 1.5× for 3 s.';
   else if (t < 58) msg = w.map === 'river' ? 'Hold a PLAZA (dashed square) for free followers. The river can only be crossed on the three bridges.' : w.map === 'festival' ? 'Hold a TENT or the MAIN STAGE (dashed squares) for free followers. The stage pays double.' : 'Hold a PLAZA (dashed square) to get a free follower every second.';
   el.textContent = msg; el.classList.toggle('hidden', !msg);
 }
@@ -260,6 +261,7 @@ function updateChantBtn() {
   const frac = me.chantT > 0 ? me.chantT / CHANT_T : 1 - me.chantCd / CHANT_CD;
   f.style.height = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`;
   b.classList.toggle('cool', !ready && me.chantT <= 0); b.classList.toggle('on', me.chantT > 0);
+  $('chantSub').textContent = me.chantT > 0 ? '1.5× now!' : ready ? '1.5× · 3 s' : `${Math.ceil(me.chantCd)} s`;
 }
 
 // ---------- input ----------
