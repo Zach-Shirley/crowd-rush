@@ -71,6 +71,8 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
 .grid button .lk { position: absolute; top: 2px; right: 3px; font-size: 9px; }
 .grid button.locked { padding-right: 12px; padding-left: 8px; }
 #coach { pointer-events: none; }
+#coach.warn { background: #4a1418ee; border-color: #ff6b6b; color: #ffe1e1; font-weight: 700; animation: warnp .6s ease-in-out infinite alternate; }
+@keyframes warnp { to { border-color: #ff6b6b44; } }
 @media (max-width: 520px) { #coach { font-size: 13px; padding: 8px 12px; bottom: calc(118px + env(safe-area-inset-bottom)); } }
 #stylePrev { width: 240px; height: 110px; align-self: center; }
 .note { font-size: 13px; opacity: .8; min-height: 18px; text-align: center; margin: 0; }

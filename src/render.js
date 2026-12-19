@@ -231,6 +231,12 @@ export function render(R, w, view, dt) {
       }
       ctx.globalAlpha = 1;
     }
+    if (ld.isPlayer && R.danger && R.danger.alive) { // absorb warning: red pulse plus a pointer toward the threat
+      const D = R.danger, pu = 0.5 + 0.5 * Math.sin(t * 12), ang = Math.atan2(D.y - ld.y, D.x - ld.x), rr = ld.rad + 14;
+      ctx.strokeStyle = `rgba(255,70,70,${0.5 + 0.4 * pu})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ld.x, ld.y, rr + pu * 4, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = '#ff4646'; ctx.beginPath(); const ax = ld.x + Math.cos(ang) * (rr + 6), ay = ld.y + Math.sin(ang) * (rr + 6);
+      ctx.moveTo(ax + Math.cos(ang) * 9, ay + Math.sin(ang) * 9); ctx.lineTo(ax + Math.cos(ang + 2.4) * 7, ay + Math.sin(ang + 2.4) * 7); ctx.lineTo(ax + Math.cos(ang - 2.4) * 7, ay + Math.sin(ang - 2.4) * 7); ctx.fill();
+    }
     const blink = ld.grace > 0 && Math.floor(t * 8) % 2 === 0;
     ctx.globalAlpha = blink ? 0.45 : 1;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(ld.x + 2, ld.y + 3, 7.5, 0, 6.283); ctx.fill();

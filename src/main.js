@@ -30,14 +30,14 @@ function startRound(isDaily = !!daily) {
   w = createWorld({ seed: daily ? daily.seed : undefined, diff: cfg.diff, map: cfg.map, mode: cfg.mode, name: (S.name || 'You').slice(0, 12), playerColor: c.c, playerHue: c.hue, hat: S.hat, trail: S.trail });
   R.fx.length = 0; R.cam.x = w.leaders[0].x; R.cam.y = w.leaders[0].y; R.cam.z = Math.min(R.cw, R.ch) / 460;
   document.documentElement.style.setProperty('--me', c.c);
-  state = 'play'; paused = false; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
+  state = 'play'; paused = false; toastQ = []; toastBusy = 0; danger = null; R.danger = null; roundUnlocks = []; plazaToastT = -99; lastTickSec = -1; coachT = 0;
   drainT = 0; drainN = 0; drainWin = 0; drainCd = 0;
   teamHintT = cfg.mode === 'teams' && !S.seenTeams ? 8 : 0; if (teamHintT) { S.seenTeams = true; M.save(S); }
   showOnly(null); $('hud').classList.remove('hidden');
   window.__crowd.w = w;
 }
 function endRound() {
-  state = 'over';
+  state = 'over'; danger = null; R.danger = null; $('coach').classList.remove('warn');
   const st = standings(w), me = w.leaders[0], ts = teamStandings(w);
   const rank = ts ? ts.findIndex(e => e.isMine) + 1 : st.findIndex(e => e.isPlayer) + 1;
   const final = me.alive ? me.count : 0;
@@ -89,9 +89,34 @@ function onAch(id, quiet) {
   const a = M.ACHS.find(x => x[0] === id); if (!a) return;
   roundUnlocks.push(id); if (!quiet) toast(`🏅 ${a[1]} · ${rewardName(a)} unlocked`); sfx.ach();
 }
+// in a round, toasts queue and show one at a time (held while a bigger crowd is on you); menus show them at once
+let toastQ = [], toastBusy = 0;
 function toast(msg, cls = '') {
+  if (state !== 'play') return showToast(msg, cls, 3200);
+  toastQ = toastQ.filter(q => q.msg !== msg); toastQ.push({ msg, cls, at: performance.now() });
+  if (toastQ.length > 3) toastQ.splice(0, toastQ.length - 3); // drop the oldest if they pile up
+}
+function showToast(msg, cls, ms) {
   const d = document.createElement('div'); d.className = 'toast ' + cls; d.textContent = msg; $('toasts').appendChild(d);
-  setTimeout(() => d.remove(), 3200);
+  setTimeout(() => d.remove(), ms);
+}
+function pumpToasts(now) {
+  if (now < toastBusy || danger) return;
+  toastQ = toastQ.filter(q => q.cls !== 'info' || now - q.at < 6000); // stale tips are dropped; awards always show
+  const q = toastQ.shift(); if (!q) return;
+  showToast(q.msg, q.cls, 2200); toastBusy = now + 2400;
+}
+// absorb warning: a rival crowd 3x yours (absorbing takes 4x) is right on you. Not in Curfew (its rules are Zach's call)
+let danger = null;
+function findDanger() {
+  const me = w.leaders[0]; if (!me.alive || w.zone || me.grace > 0) return null;
+  let best = null;
+  for (const L of w.leaders) {
+    if (!L.alive || L === me || L.side === me.side || L.count < 6 || L.count < 3 * Math.max(1, me.count)) continue;
+    const d = Math.hypot(L.x - me.x, L.y - me.y);
+    if (d < me.rad + L.rad + 50 && (!best || L.count > best.count)) best = L;
+  }
+  return best;
 }
 
 // ---------- main loop ----------
@@ -111,7 +136,7 @@ function frame(now) {
     const me = w.leaders[0];
     const focus = me.alive ? me : (w.captor != null && w.leaders[w.captor].alive ? w.leaders[w.captor] : me);
     render(R, w, { focus }, state === 'play' && !paused ? dt : 0);
-    if ((hudT -= dt) <= 0) { hudT = 0.15; updateHud(); }
+    if ((hudT -= dt) <= 0) { hudT = 0.15; danger = findDanger(); R.danger = danger; updateHud(); pumpToasts(now); }
     updateChantBtn();
   } else if (state === 'menu') {
     drawMenuBg(now / 1000);
@@ -208,6 +233,8 @@ function coach() {
   if (me.alive && me.count > 350 && !S.seenShed) { S.seenShed = true; M.save(S); shedHintT = 6; }
   if (daily && w.t < 6) { el.textContent = `Daily: the same map and rivals for everyone today. Goal: ${M.dailyGoalText(daily)}.`; el.classList.remove('hidden'); return; }
   if (teamHintT > 0 && t < 7) { el.textContent = 'Teams: your colour family are teammates. Gang up on the other colours.'; el.classList.remove('hidden'); return; }
+  el.classList.toggle('warn', !!danger);
+  if (danger) { el.textContent = `⚠ Run! ${danger.name} (${danger.count}) is big enough to swallow your crowd. Steer away!`; el.classList.remove('hidden'); return; }
   if (w.zone) {
     if (t < ZONE_T0) { el.textContent = `Curfew: the lights go out from the edges in ${Math.ceil(ZONE_T0 - t)} s. Stay inside the lit circle.`; el.classList.remove('hidden'); return; }
     if (w.zone.last && me.alive && inLight(w, me.x, me.y)) {
