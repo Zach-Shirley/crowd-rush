@@ -317,6 +317,18 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !paused && !w.playerDead) togglePause(); });
+// on a computer, a round pauses when the window loses focus or the cursor leaves it (say, onto another monitor)
+const hasMouse = matchMedia('(any-pointer: fine)').matches;
+const running = () => state === 'play' && !paused && !w.playerDead;
+const pauseAway = () => { if (hasMouse && running()) togglePause(); };
+window.addEventListener('blur', pauseAway);
+document.documentElement.addEventListener('mouseleave', pauseAway);
+// full screen: a button on the menu and pause card where the browser allows it; leaving full screen pauses
+const fsBtns = [...document.querySelectorAll('.fs-btn')];
+const paintFs = () => { for (const b of fsBtns) { b.classList.toggle('hidden', !document.fullscreenEnabled); b.textContent = document.fullscreenElement ? '⛶ Leave full screen' : '⛶ Full screen'; } };
+for (const b of fsBtns) b.addEventListener('click', () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); b.blur(); });
+document.addEventListener('fullscreenchange', () => { paintFs(); if (!document.fullscreenElement && running()) togglePause(); });
+paintFs();
 window.addEventListener('resize', () => R.resize());
 $('board').addEventListener('pointerdown', (e) => { e.stopPropagation(); S.boardMini = !S.boardMini; M.save(S); $('board').classList.toggle('mini', S.boardMini); });
 $('board').classList.toggle('mini', !!S.boardMini); $('board').title = 'Tap to fold or unfold the leaderboard';
