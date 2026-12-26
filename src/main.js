@@ -11,7 +11,7 @@ const canvas = $('game');
 const R = createRenderer(canvas);
 const mm = $('minimap').getContext('2d');
 let w = null, state = 'menu', paused = false, last = performance.now();
-let hudT = 0, coachT = 0, shedHintT = 0, teamHintT = 0, drainT = 0, drainN = 0, drainWin = 0, drainCd = 0, plazaToastT = -99, lastTickSec = -1, roundUnlocks = [];
+let hudT = 0, coachT = 0, shedHintT = 0, teamHintT = 0, drainT = 0, drainN = 0, drainWin = 0, drainCd = 0, plazaToastT = -99, lastTickSec = -1, overAt = 0, roundUnlocks = [];
 const input = { dx: 0, dy: 0, chant: false };
 const keys = new Set();
 let pointer = { type: null, active: false, ox: 0, oy: 0, x: 0, y: 0, id: -1, mx: 0, my: 0, mouseIn: false };
@@ -37,7 +37,7 @@ function startRound(isDaily = !!daily) {
   window.__crowd.w = w;
 }
 function endRound() {
-  state = 'over'; danger = null; R.danger = null; $('coach').classList.remove('warn');
+  state = 'over'; overAt = performance.now(); danger = null; R.danger = null; $('coach').classList.remove('warn');
   const st = standings(w), me = w.leaders[0], ts = teamStandings(w);
   const rank = ts ? ts.findIndex(e => e.isMine) + 1 : st.findIndex(e => e.isPlayer) + 1;
   const final = me.alive ? me.count : 0;
@@ -306,11 +306,17 @@ function moveKnob() {
   if (d > m) { dx = dx / d * m; dy = dy / d * m; }
   $('knob').style.transform = `translate(${dx}px,${dy}px)`;
 }
+// Space or Enter starts a round from the menu itself (not Style, Awards or Help) or from the results, once they have shown for a second
+function keyStart(e) {
+  if (e.repeat) return;
+  if (state === 'menu' && !$('menu').classList.contains('hidden')) startFromMenu();
+  else if (state === 'over' && performance.now() - overAt > 1000) startRound();
+}
 window.addEventListener('keydown', (e) => {
   if (document.activeElement === $('nameIn')) { if (e.key === 'Enter') { $('nameIn').blur(); startFromMenu(); } return; }
   keys.add(e.code);
-  if (e.code === 'Space') { e.preventDefault(); if (state === 'play' && !paused) input.chant = true; else if (state === 'menu') startFromMenu(); else if (state === 'over') startRound(); }
-  if (e.code === 'Enter') { if (state === 'menu') startFromMenu(); else if (state === 'over') startRound(); else if (state === 'play' && w.playerDead) rejoin(); }
+  if (e.code === 'Space') { e.preventDefault(); if (state === 'play' && !paused) input.chant = true; else keyStart(e); }
+  if (e.code === 'Enter') { if (state === 'play' && w.playerDead) rejoin(); else keyStart(e); }
   if ((e.code === 'KeyP' || e.code === 'Escape') && state === 'play') togglePause();
   if (e.code === 'KeyM') toggleMute();
 });
