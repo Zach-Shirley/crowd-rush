@@ -17,6 +17,18 @@ const TEAM_NAMES = ['Comets', 'Owls', 'Foxes'];
 const PLAZA_BLOCKS = [2 * NB + 2, 2 * NB + 7, 7 * NB + 2, 7 * NB + 7];
 const DG = 20, DCELL = MAP / DG;    // neutral density grid for bots
 
+// Special people: a few in every round. Whoever's crowd they are in gets their power; rivals win them over like anyone else.
+export const SPECIALS = [null,
+  { id: 'cheerleader', icon: '📣', name: 'Cheerleader', what: 'Chant comes back almost twice as fast', color: '#ffb347' },
+  { id: 'skater', icon: '🛼', name: 'Skater', what: 'your whole crowd runs faster', color: '#7dffb0' },
+  { id: 'bouncer', icon: '🛡️', name: 'Bouncer', what: 'bigger crowds win your people over half as fast', color: '#8fc4ff' },
+  { id: 'busker', icon: '🎸', name: 'Busker', what: 'wanderers nearby walk over to you', color: '#ff9ff0' },
+];
+export const EACH_SPECIAL = 3, BUSK_R = 130;
+// The leader must not run away with the round: a bouncer only holds the line against a bigger crowd, and the bigger the crowd the less a skater helps.
+const DRUM_CD = 0.6, SKATE = 0.12, GUARD = 0.5, LOYAL = 0.3; // LOYAL: special people are harder to win over than the rest
+const has = (L, k) => L.has[k] > 0;
+
 const BOT_NAMES = ['Pidge', 'Marlo', 'Tess', 'Biscuit', 'Juno', 'Rook', 'Nim', 'Clover', 'Dax', 'Pepper', 'Ozzie', 'Vee',
   'Moss', 'Kit', 'Bram', 'Lumi', 'Fig', 'Ash', 'Wren', 'Toast', 'Quill', 'Rumi', 'Sol', 'Gus', 'Hex', 'Ivy', 'Jinx', 'Koa',
   'Lark', 'Mochi', 'Nova', 'Pip', 'Remy', 'Sage', 'Taro', 'Uma', 'Vito', 'Yuki', 'Zed', 'Bee', 'Cosmo', 'Dot'];
@@ -127,7 +139,7 @@ export function createWorld(opts = {}) {
   const w = {
     seed, rng, diff, cfg, map, mode, t: 0, over: false, blocks,
     n: 0, x: new Float32Array(CAP), y: new Float32Array(CAP), vx: new Float32Array(CAP), vy: new Float32Array(CAP),
-    team: new Int16Array(CAP), tseq: new Int32Array(CAP), cool: new Float32Array(CAP),
+    team: new Int16Array(CAP), kind: new Uint8Array(CAP), specials: [], tseq: new Int32Array(CAP), cool: new Float32Array(CAP),
     cellStart: new Int32Array(GW * GW + 1), cellItems: new Int32Array(CAP), cellOf: new Int32Array(CAP),
     leaders: [], events: [], spawnAcc: 0, plazaT: 0,
     plazas: blocks.filter(b => b.type === 'plaza').sort((a, b) => a.plaza - b.plaza)
@@ -180,12 +192,30 @@ export function createWorld(opts = {}) {
   for (const pl of w.plazas) pl.counts = new Int16Array(w.leaders.length);
   for (const L of w.leaders) placeLeader(w, L);
   while (w.n < cfg.neutral) spawnClump(w, 3 + ((rng() * 7) | 0));
+  pickSpecials(w);
   return w;
+}
+// their own random stream, so a Daily keeps the city, rivals and wanderers it always had
+function pickSpecials(w) {
+  const rng = mulberry32((w.seed ^ 0x51ec1a1) >>> 0), p = w.leaders[0], kinds = [];
+  for (let k = 1; k < SPECIALS.length; k++) for (let j = 0; j < EACH_SPECIAL; j++) kinds.push(k);
+  for (let i = kinds.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  kinds.forEach((k, n) => {
+    let best = -1, bs = -1e9;
+    for (let c = 0; c < 40; c++) {
+      const i = (rng() * w.n) | 0; if (w.kind[i]) continue;
+      let s;
+      if (n === 0) s = -Math.abs(Math.hypot(w.x[i] - p.x, w.y[i] - p.y) - 420); // the first one waits a short run from you
+      else { s = 900; for (const o of w.specials) s = Math.min(s, Math.hypot(w.x[i] - w.x[o], w.y[i] - w.y[o])); }
+      if (s > bs) { bs = s; best = i; }
+    }
+    if (best >= 0) { w.kind[best] = k; w.specials.push(best); }
+  });
 }
 
 function makeLeader(w, id, name, color, isPlayer) {
   const r = w.rng, sk = w.cfg.skill;
-  return { id, name, color, isPlayer, side: 0, x: 0, y: 0, vx: 0, vy: 0, alive: true, count: 0, rad: 6, chantT: 0, chantCd: 0,
+  return { id, name, color, isPlayer, side: 0, x: 0, y: 0, vx: 0, vy: 0, alive: true, count: 0, has: [0, 0, 0, 0, 0], rad: 6, chantT: 0, chantCd: 0, chantMax: CHANT_CD,
     grace: 3, trail: new Float32Array(TR * 2), tseq: 0, ltx: 0, lty: 0, respawn: 0, face: 0,
     ai: { t: r() * 0.3, tx: 0, ty: 0, mode: 'gather', skill: Math.max(0.15, sk - r() * 0.3), brave: 0.8 + r() * 0.5, side: r() < 0.5 ? 1 : -1, plaza: -1, ti: -1 },
     stats: newStats() };
@@ -237,11 +267,11 @@ function addPerson(w, x, y, team) {
   return i;
 }
 const eff = (L) => (L.count + 1) * (L.chantT > 0 ? CHANT_MUL : 1);
-export const leaderSpeed = (w, L) => 168 * (1 - Math.min(0.3, L.count / 1600)) * (L.chantT > 0 ? 0.8 : 1) * (L.isPlayer && !L.auto ? 1 : w.cfg.speed);
+export const leaderSpeed = (w, L) => 168 * (1 - Math.min(0.3, L.count / 1600)) * (L.chantT > 0 ? 0.8 : 1) * (has(L, 2) ? 1 + SKATE * Math.min(1, 120 / Math.max(1, L.count)) : 1) * (L.isPlayer && !L.auto ? 1 : w.cfg.speed);
 
 export function chant(w, L) {
   if (!L.alive || L.chantCd > 0) return false;
-  L.chantT = CHANT_T; L.chantCd = CHANT_CD; w.events.push({ type: 'chant', team: L.id, x: L.x, y: L.y }); return true;
+  L.chantT = CHANT_T; L.chantCd = L.chantMax = CHANT_CD * (has(L, 1) ? DRUM_CD : 1); w.events.push({ type: 'chant', team: L.id, x: L.x, y: L.y }); return true;
 }
 
 export function respawnPlayer(w) {
@@ -269,7 +299,9 @@ export function step(w, dt, input) {
   w.t += dt;
   const L0 = w.leaders;
   // recount teams
-  for (const L of L0) L.count = 0;
+  for (const L of L0) { L.count = 0; L.has.fill(0); }
+  for (const i of w.specials) if (w.team[i] >= 0) L0[w.team[i]].has[w.kind[i]]++;
+  const busk = w.specials.filter(i => w.kind[i] === 4 && w.team[i] >= 0);
   let neutrals = 0;
   for (let i = 0; i < w.n; i++) { const t = w.team[i]; if (t >= 0) L0[t].count++; else neutrals++; }
   w.neutrals = neutrals;
@@ -321,6 +353,10 @@ export function step(w, dt, input) {
       if (vx[i] === 0 && vy[i] === 0) { vx[i] = (w.rng() - 0.5) * 10; vy[i] = (w.rng() - 0.5) * 10; }
       if (isleMap && seaAhead(w, x[i] + vx[i] * 3, y[i] + vy[i] * 3)) { // Isle: turn back inland instead of lining the shore
         const cx = ISLE_C - x[i], cy = ISLE_C - y[i], cd = Math.hypot(cx, cy) + 1e-6; vx[i] = cx / cd * sp; vy[i] = cy / cd * sp;
+      }
+      for (const b of busk) { // a busker draws a small audience
+        const bx = x[b] - x[i], by = y[b] - y[i], bd = bx * bx + by * by;
+        if (bd < BUSK_R * BUSK_R && bd > 1) { const q = 60 / Math.sqrt(bd); vx[i] = bx * q; vy[i] = by * q; break; }
       }
     } else {
       const L = L0[t];
@@ -386,8 +422,8 @@ export function step(w, dt, input) {
     // tug of war
     const a = effs[ti], b = effs[tj];
     w.contact[ti] = tj; w.contact[tj] = ti; w.contactN[ti]++; w.contactN[tj]++;
-    if (a > b) { if (cool[j] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (a - b) / (a + b))) * dt) convert(w, j, ti, tj); }
-    else if (b > a) { if (cool[i] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (b - a) / (a + b))) * dt) convert(w, i, tj, ti); }
+    if (a > b) { if (cool[j] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (a - b) / (a + b))) * (has(L0[tj], 3) && L0[tj].count < L0[ti].count ? GUARD : 1) * (w.kind[j] ? LOYAL : 1) * dt) convert(w, j, ti, tj); }
+    else if (b > a) { if (cool[i] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (b - a) / (a + b))) * (has(L0[ti], 3) && L0[ti].count < L0[tj].count ? GUARD : 1) * (w.kind[i] ? LOYAL : 1) * dt) convert(w, i, tj, ti); }
   };
   for (let cy = 0; cy < GW; cy++) for (let cx = 0; cx < GW; cx++) {
     const c = cy * GW + cx, s0 = cs[c], s1 = cs[c + 1];
@@ -483,13 +519,19 @@ function recruit(w, i, t) {
   w.team[i] = t; w.tseq[i] = -1; w.cool[i] = 0.3;
   const L = w.leaders[t]; L.stats.recruits++; L.count++;
   if (t === 0) w.events.push({ type: 'recruit', x: w.x[i], y: w.y[i] });
+  if (w.kind[i]) joined(w, i, t, -1);
+}
+function joined(w, i, to, from) {
+  const L = w.leaders[to]; L.has[w.kind[i]]++; if (from >= 0) w.leaders[from].has[w.kind[i]]--;
+  L.stats.specials = (L.stats.specials || 0) + 1;
+  if (to === 0 || from === 0) w.events.push({ type: 'special', kind: w.kind[i], x: w.x[i], y: w.y[i], to, from });
 }
 // a huge crowd can't hold everyone it wins over: past 250, some converts just wander off (anti-snowball)
 export const scatterChance = (count) => Math.min(0.65, Math.max(0, (count - 180) / 700));
 function convert(w, i, to, from) {
   const A = w.leaders[to], B = w.leaders[from];
   w.cool[i] = 0.5; B.count--; B.stats.lost++;
-  if (w.rng() < Math.max(scatterChance(A.count), A.press || 0)) {
+  if (w.rng() < Math.max(scatterChance(A.count), A.press || 0) && !w.kind[i]) {
     w.team[i] = -1; w.tseq[i] = to; w.cool[i] = 4; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 50; w.vy[i] = Math.sin(a) * 50;
     A.stats.scattered = (A.stats.scattered || 0) + 1;
     if (to === 0 || from === 0) w.events.push({ type: 'scatter', x: w.x[i], y: w.y[i], to, from });
@@ -497,6 +539,7 @@ function convert(w, i, to, from) {
   }
   w.team[i] = to; w.tseq[i] = -1; A.stats.converts++; A.count++;
   if (A.chantT > 0 && (A.count - 1) < (B.count + 1)) A.stats.chantConv++;
+  if (w.kind[i]) joined(w, i, to, from);
   if (to === 0 || from === 0) w.events.push({ type: 'convert', x: w.x[i], y: w.y[i], to, from });
 }
 // absorb: half the victim's crowd joins the captor, the rest scatter back into wanderers (anti-snowball)
@@ -505,8 +548,8 @@ function capture(w, L, C) {
   const keep = w.grip ? 0.5 * (1 - (C.press || 0)) : -1; // Curfew / Isle: a dominant crowd keeps less of who it swallows
   for (let i = 0; i < w.n; i++) if (w.team[i] === L.id) {
     w.tseq[i] = -1; w.cool[i] = 0.6;
-    if (keep >= 0 ? w.rng() < keep : (moved + freed) % 2 === 0) { w.team[i] = C.id; moved++; }
-    else { w.team[i] = -1; freed++; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 60; w.vy[i] = Math.sin(a) * 60; }
+    if (keep >= 0 ? w.rng() < keep : (moved + freed) % 2 === 0) { w.team[i] = C.id; moved++; if (w.kind[i]) joined(w, i, C.id, L.id); }
+    else { w.team[i] = -1; freed++; if (w.kind[i]) L.has[w.kind[i]]--; const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 60; w.vy[i] = Math.sin(a) * 60; }
   }
   C.count += moved; L.count = 0; L.alive = false; L.respawn = 4; L.stats.absorbed++;
   C.stats.captures++;
@@ -526,7 +569,7 @@ function shedStragglers(w, dt) {
     let tries = 0;
     while (L.shedAcc >= 1 && tries++ < 40) {
       const i = (w.rng() * w.n) | 0;
-      if (w.team[i] !== L.id) continue;
+      if (w.team[i] !== L.id || w.kind[i]) continue;
       if ((w.x[i] - L.x) ** 2 + (w.y[i] - L.y) ** 2 < (L.rad * 0.8) ** 2) continue; // only the outer edge drifts away
       w.team[i] = -1; w.tseq[i] = L.id; w.cool[i] = 4; L.count--; L.shedAcc--; L.stats.shed = (L.stats.shed || 0) + 1;
       const a = w.rng() * 6.283; w.vx[i] = Math.cos(a) * 40; w.vy[i] = Math.sin(a) * 40;
@@ -601,7 +644,7 @@ function curfewStep(w, dt) {
     const t = w.team[i];
     if (t >= 0) {
       if (w.rng() >= pLeave) continue;
-      const L = w.leaders[t]; w.team[i] = -1; w.tseq[i] = t; w.cool[i] = 2; L.count--; L.stats.dark = (L.stats.dark || 0) + 1;
+      const L = w.leaders[t]; w.team[i] = -1; w.tseq[i] = t; w.cool[i] = 2; L.count--; L.stats.dark = (L.stats.dark || 0) + 1; if (w.kind[i]) L.has[w.kind[i]]--;
       const a = Math.atan2(dy, dx); w.vx[i] = Math.cos(a) * 40; w.vy[i] = Math.sin(a) * 40;
       if (t === 0) w.events.push({ type: 'dark', x: w.x[i], y: w.y[i] });
     } else if (w.cool[i] <= 0 && w.rng() < pMove && (dx * dx + dy * dy) > (Z.r + 50) ** 2) {
@@ -748,6 +791,12 @@ function botThink(w, L, dt) {
       const b = w.blocks[bp.block]; ai.mode = 'plaza'; ai.plaza = bp.id;
       ai.tx = b.x0 + 40 + w.rng() * (b.x1 - b.x0 - 80); ai.ty = b.y0 + 40 + w.rng() * (b.y1 - b.y0 - 80); return;
     }
+  }
+  // a special person close by is worth a detour
+  if (w.rng() < ai.skill) {
+    let sp = -1, sd = 420;
+    for (const i of w.specials) { if (w.team[i] !== -1 || w.cool[i] > 0) continue; const d = Math.hypot(w.x[i] - L.x, w.y[i] - L.y); if (d < sd) { sd = d; sp = i; } }
+    if (sp >= 0) { ai.mode = 'gather'; ai.ti = sp; ai.tx = w.x[sp]; ai.ty = w.y[sp]; return; }
   }
   // gather neutrals: skilled bots go for the nearest wanderer (and retarget the moment it's taken);
   // the rest drift toward dense areas
