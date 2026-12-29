@@ -1,5 +1,5 @@
 // Canvas renderer: city, hundreds of tiny people batched by colour, leaders, effects.
-import { MAP, BLOCK, PR, CHANT_T, SPECIALS, PARADE_R, inLight } from './sim.js';
+import { MAP, BLOCK, PR, CHANT_T } from './sim.js';
 
 const ROOFS = [['#4a3f5c', '#3a3049'], ['#3d5160', '#2f3f4b'], ['#5c4a3f', '#483930'], ['#3f5a4c', '#30463b'], ['#5a3f4e', '#47313d'], ['#4c4c5e', '#3a3a49']];
 const NEUTRAL = '#d8d2c4';
@@ -220,23 +220,9 @@ export function render(R, w, view, dt) {
   for (let a = 0; a < nv; a++) { const i = bk[a]; ctx.moveTo(w.x[i] - 0.9 + 1.5, w.y[i] - 1.2); ctx.arc(w.x[i] - 0.9, w.y[i] - 1.2, 1.5, 0, 6.283); }
   ctx.fill();
 
-  // special people: bigger, ringed in their own colour, with what they carry above them
-  for (const i of w.specials) {
-    const px = w.x[i], py = w.y[i]; if (px < x0 - 30 || px > x1 + 30 || py < y0 - 30 || py > y1 + 30) continue;
-    const K = SPECIALS[w.kind[i]], tm = w.team[i], pu = 0.5 + 0.5 * Math.sin(t * 5 + i), hop = Math.abs(Math.sin(t * 5 + i)) * 2;
-    if (tm < 0) { ctx.globalAlpha = 0.22 + 0.16 * pu; ctx.fillStyle = K.color; ctx.beginPath(); ctx.arc(px, py, 17 + 4 * pu, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; }
-    if (w.kind[i] === 4 && tm >= 0) { ctx.globalAlpha = 0.25 * (1 - (t * 0.7) % 1); ctx.strokeStyle = K.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 12 + ((t * 0.7) % 1) * 90, 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; }
-    ctx.fillStyle = tm < 0 ? NEUTRAL : L[tm].color; ctx.strokeStyle = K.color; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(px, py - hop, 6, 0, 6.283); ctx.fill(); ctx.stroke();
-    ctx.font = '13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(K.icon, px, py - hop - 9);
-  }
-
   // leaders
   for (const ld of L) {
     if (!ld.alive || ld.x < x0 - 40 || ld.x > x1 + 40 || ld.y < y0 - 40 || ld.y > y1 + 40) continue;
-    if (ld.paradeT > 0) { // parade: streamers circling, a gold ring as far as the pull reaches
-      const n = 26; ctx.strokeStyle = '#ffd84a'; ctx.globalAlpha = 0.35; ctx.lineWidth = 3; ctx.setLineDash([14, 12]); ctx.lineDashOffset = -t * 40; ctx.beginPath(); ctx.arc(ld.x, ld.y, PARADE_R, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-      for (let i = 0; i < n; i++) { const a = i / n * 6.283 + t * 0.9, r = ld.rad + 26 + Math.sin(t * 4 + i * 1.7) * 10; ctx.save(); ctx.translate(ld.x + Math.cos(a) * r, ld.y + Math.sin(a) * r); ctx.rotate(a * 3 + t * 5); ctx.fillStyle = SPECIALS[1 + i % 4].color; ctx.fillRect(-4, -2, 8, 4); ctx.restore(); }
-    }
     if (ld.chantT > 0) {
       const ph = 1 - ld.chantT / CHANT_T;
       for (let k = 0; k < 3; k++) {
@@ -281,7 +267,6 @@ export function render(R, w, view, dt) {
 
   // names (screen space so they stay readable)
   ctx.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
-  specialArrow(R, ctx, w, cam);
   ctx.textAlign = 'center'; ctx.font = '600 12px system-ui,sans-serif';
   // biggest crowds (and you) label first; a tag that would sit on another tag flips below or is skipped
   const order = (R._tagOrder || (R._tagOrder = [])); order.length = 0;
@@ -328,20 +313,6 @@ function drawCurfew(ctx, w, t, x0, y0, x1, y1) {
     ctx.fillStyle = '#ffe3a0'; ctx.font = 'bold 22px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('LAST LIGHT ×4', (b.x0 + b.x1) / 2, b.y0 - 16);
   }
   if (r > Z.r1 + 20) { ctx.strokeStyle = 'rgba(255,214,120,0.35)'; ctx.lineWidth = 3; ctx.setLineDash([16, 14]); ctx.beginPath(); ctx.arc(Z.cx, Z.cy, Z.r1, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); }
-}
-
-// an arrow at the edge of the screen toward the nearest special person nobody has, if you lack that kind
-function specialArrow(R, ctx, w, cam) {
-  const me = w.leaders[0]; if (!me.alive) return;
-  let best = -1, bd = 1100;
-  for (const i of w.specials) { if (w.team[i] >= 0 || me.has[w.kind[i]] > 0 || !inLight(w, w.x[i], w.y[i])) continue; const d = Math.hypot(w.x[i] - me.x, w.y[i] - me.y); if (d < bd) { bd = d; best = i; } }
-  if (best < 0) return;
-  const cx = R.cw / 2, cy = R.ch / 2, sx = (w.x[best] - cam.x) * cam.z + cx, sy = (w.y[best] - cam.y) * cam.z + cy;
-  if (sx > 20 && sx < R.cw - 20 && sy > 20 && sy < R.ch - 20) return;
-  const a = Math.atan2(sy - cy, sx - cx), r = Math.max(84, Math.min(R.cw, R.ch) * 0.2), px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r, K = SPECIALS[w.kind[best]];
-  ctx.fillStyle = 'rgba(16,14,24,0.8)'; ctx.strokeStyle = K.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 16, 0, 6.283); ctx.fill(); ctx.stroke();
-  ctx.font = '16px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(K.icon, px, py + 6);
-  ctx.save(); ctx.translate(px + Math.cos(a) * 24, py + Math.sin(a) * 24); ctx.rotate(a); ctx.fillStyle = K.color; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-4, -7); ctx.lineTo(-4, 7); ctx.fill(); ctx.restore();
 }
 
 function hitsHud(R, x, y, w, h) {
@@ -403,7 +374,6 @@ export function renderMinimap(mctx, w, size, meId) {
     mctx.strokeStyle = 'rgba(255,214,120,0.5)'; mctx.setLineDash([3, 3]); mctx.beginPath(); mctx.arc(Z.cx * s, Z.cy * s, Z.r1 * s, 0, 6.283); mctx.stroke(); mctx.setLineDash([]); }
   for (const p of w.plazas) { const b = w.blocks[p.block]; mctx.strokeStyle = p.owner >= 0 ? w.leaders[p.owner].color : 'rgba(255,255,255,0.4)'; mctx.lineWidth = 1.5;
     mctx.strokeRect(b.x0 * s, b.y0 * s, (b.x1 - b.x0) * s, (b.y1 - b.y0) * s); }
-  for (const i of w.specials) if (w.team[i] < 0) { mctx.fillStyle = SPECIALS[w.kind[i]].color; mctx.beginPath(); mctx.arc(w.x[i] * s, w.y[i] * s, 2.4, 0, 6.283); mctx.fill(); }
   for (const L of w.leaders) {
     if (!L.alive) continue;
     mctx.fillStyle = L.color; mctx.beginPath(); mctx.arc(L.x * s, L.y * s, Math.max(1.6, L.rad * s), 0, 6.283); mctx.fill();

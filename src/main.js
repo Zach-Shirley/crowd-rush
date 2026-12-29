@@ -1,4 +1,4 @@
-import { createWorld, step, standings, teamStandings, respawnPlayer, chant, inLight, ROUND, DIFFS, CHANT_T, SPECIALS, NTEAMS, ZONE_T0 } from './sim.js';
+import { createWorld, step, standings, teamStandings, respawnPlayer, chant, inLight, ROUND, DIFFS, CHANT_CD, CHANT_T, NTEAMS, ZONE_T0 } from './sim.js';
 import { createRenderer, render, renderMinimap, addFx, drawHat } from './render.js';
 import * as M from './meta.js';
 import { sfx, unlock, setMuted } from './audio.js';
@@ -149,14 +149,6 @@ function handleEvents() {
   for (const e of w.events) {
     switch (e.type) {
       case 'recruit': sfx.pop(); addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 10, life: 0.35 }, '#fff'); break;
-      case 'parade': if (e.team === 0) { sfx.parade(); toastQ = []; toast('🎉 All four! Nobody can be won from you for 10 s', 'info'); } else toast(`🎉 ${w.leaders[e.team].name} is on parade: keep clear for a few seconds`, 'info'); break;
-      case 'paradeEnd': if (e.team === 0 && me.alive) toast('The parade is over and the four went home. Gather them again!', 'info'); break;
-      case 'special': {
-        const K = SPECIALS[e.kind];
-        if (e.to === 0) { sfx.special(); addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 60, life: 0.7 }, K.color); toast(`${K.icon} ${K.name} joined: ${K.what}`, 'info'); }
-        else { addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 40, life: 0.6 }, K.color); toast(`${K.icon} ${w.leaders[e.to].name} won your ${K.name} over`, 'info'); }
-        break;
-      }
       case 'plazaPop': addFx(R, { x: e.x, y: e.y, kind: 'ring', r: 14, life: 0.5 }, me.color); break;
       case 'convert':
         if (e.to === 0) { sfx.convert(); addFx(R, { x: e.x, y: e.y, kind: 'star', life: 0.5, vy: -20 }, me.color); }
@@ -211,7 +203,6 @@ function updateHud() {
   const left = Math.max(0, ROUND - w.t), m = Math.floor(left / 60), s = Math.floor(left % 60);
   const tEl = $('timer'); tEl.textContent = `${m}:${String(s).padStart(2, '0')}`; tEl.classList.toggle('low', left <= 15); tEl.classList.toggle('last', !!(w.zone && w.zone.last));
   $('sizeNum').textContent = me.alive ? me.count : 0;
-  $('specials').innerHTML = SPECIALS.slice(1).map((K, k) => `<span class="${me.alive && me.has[k + 1] ? 'on' : ''}" style="--k:${K.color}" title="${K.name}: ${K.what}">${K.icon}</span>`).join('') + (me.paradeT > 0 ? `<b class="go">🎉 PARADE ${Math.ceil(me.paradeT)}</b>` : `<b>${me.alive ? me.has.filter(v => v > 0).length : 0} of 4 for a parade</b>`);
   const ts = teamStandings(w);
   if (ts) {
     const tr = ts.findIndex(e => e.isMine) + 1;
@@ -244,8 +235,6 @@ function coach() {
   if (teamHintT > 0 && t < 7) { el.textContent = 'Teams: your colour family are teammates. Gang up on the other colours.'; el.classList.remove('hidden'); return; }
   el.classList.toggle('warn', !!danger);
   if (danger) { el.textContent = `⚠ Run! ${danger.name} (${danger.count}) is big enough to swallow your crowd. Steer away!`; el.classList.remove('hidden'); return; }
-  const party = me.alive && me.paradeT > 0 && inLight(w, me.x, me.y); el.classList.toggle('party', party);
-  if (party) { el.textContent = `🎉 PARADE! Run through the streets: everyone near joins you. ${Math.ceil(me.paradeT)}`; el.classList.remove('hidden'); return; }
   if (w.zone) {
     if (t < ZONE_T0) { el.textContent = `Curfew: the lights go out from the edges in ${Math.ceil(ZONE_T0 - t)} s. Stay inside the lit circle.`; el.classList.remove('hidden'); return; }
     if (w.zone.last && me.alive && inLight(w, me.x, me.y)) {
@@ -260,8 +249,7 @@ function coach() {
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
   if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into white people to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into white people to recruit them.';
-  else if (t < 13 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
-  else if (t < 24) msg = 'Follow the round arrow to a special person: a cheerleader, skater, bouncer or busker. Each gives a power, and all four start a PARADE.';
+  else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
   else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
   else if (t < 58) msg = w.map === 'river' ? 'Hold a PLAZA (dashed square) for free followers. The river can only be crossed on the three bridges.' : w.map === 'festival' ? 'Hold a TENT or the MAIN STAGE (dashed squares) for free followers. The stage pays double.' : 'Hold a PLAZA (dashed square) to get a free follower every second.';
   el.textContent = msg; el.classList.toggle('hidden', !msg);
@@ -270,7 +258,7 @@ function coach() {
 function updateChantBtn() {
   const me = w.leaders[0], b = $('btnChant'), f = $('chantFill');
   const ready = me.alive && me.chantCd <= 0;
-  const frac = me.chantT > 0 ? me.chantT / CHANT_T : 1 - me.chantCd / me.chantMax;
+  const frac = me.chantT > 0 ? me.chantT / CHANT_T : 1 - me.chantCd / CHANT_CD;
   f.style.height = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`;
   b.classList.toggle('cool', !ready && me.chantT <= 0); b.classList.toggle('on', me.chantT > 0);
   $('chantSub').textContent = me.chantT > 0 ? '1.5× now!' : ready ? '1.5× · 3 s' : `${Math.ceil(me.chantCd)} s`;

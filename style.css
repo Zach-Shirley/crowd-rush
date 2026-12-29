@@ -15,11 +15,6 @@ button:active { transform: scale(0.96); }
 #mySize { font-size: 22px; font-weight: 800; }
 #mySize small { font-size: 12px; font-weight: 500; opacity: .8; }
 #myRank { font-size: 14px; opacity: .85; margin-bottom: 6px; }
-#specials { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; max-width: 130px; }
-#specials b { flex-basis: 100%; font-size: 11px; font-weight: 700; color: #ffffffcc; text-shadow: 0 1px 3px #000; }
-#specials b.go { color: #ffd84a; font-size: 14px; }
-#specials span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; background: #14131cd0; border: 1.5px solid #ffffff44; filter: grayscale(1) opacity(.8); }
-#specials span.on { filter: none; border-color: var(--k); box-shadow: 0 0 8px var(--k); }
 #minimap { width: 96px; height: 96px; border-radius: 10px; border: 1px solid #ffffff22; display: block; }
 #topRight { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); width: 168px; }
 .btnRow { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 6px; }
@@ -77,7 +72,6 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
 .grid button .lk { position: absolute; top: 2px; right: 3px; font-size: 9px; }
 .grid button.locked { padding-right: 12px; padding-left: 8px; }
 #coach { pointer-events: none; }
-#coach.party { background: #ffd84af2; border-color: #fff; color: #2a1d00; font-weight: 800; font-size: 18px; }
 #coach.warn { background: #4a1418ee; border-color: #ff6b6b; color: #ffe1e1; font-weight: 700; animation: warnp .6s ease-in-out infinite alternate; }
 @keyframes warnp { to { border-color: #ff6b6b44; } }
 @media (max-width: 520px) { #coach { font-size: 13px; padding: 8px 12px; bottom: calc(118px + env(safe-area-inset-bottom)); } }
@@ -117,7 +111,6 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
   .toast { font-size: 13px; white-space: normal; text-align: center; }
 }
 @media (max-height: 500px) {
-  #coach { font-size: 13px; padding: 7px 12px; bottom: calc(12px + env(safe-area-inset-bottom)); } /* clear of you and the arrow */
   .menuPanel #menuPreview { display: none; }
   #minimap { width: 70px; height: 70px; }
 }

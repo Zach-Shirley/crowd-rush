@@ -20,8 +20,6 @@ export const sfx = {
   chant() { [220, 277, 330].forEach((f, i) => tone(f, 0.5, 'sawtooth', 0.05, 30, i * 0.04)); },
   capture() { [392, 494, 587, 784].forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, 0, i * 0.07)); },
   absorbed() { [300, 240, 180].forEach((f, i) => tone(f, 0.25, 'sawtooth', 0.08, -40, i * 0.12)); },
-  parade() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, 'triangle', 0.15, 0, i * 0.11)); },
-  special() { [659, 880, 1175].forEach((f, i) => tone(f, 0.16, 'triangle', 0.13, 0, i * 0.07)); },
   plaza() { tone(660, 0.12, 'sine', 0.12); tone(990, 0.18, 'sine', 0.1, 0, 0.08); },
   lastLight() { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.12, 0, i * 0.1)); },
   tick() { tone(880, 0.05, 'square', 0.05); },

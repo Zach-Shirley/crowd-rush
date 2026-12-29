@@ -38,8 +38,6 @@ function brain(w) {
   let bd = 1e9, bx = p.x, by = p.y;
   const Z = w.zone, zl = Z ? (zoneRadius(Z, w.t + 5) - 60) ** 2 : 0;
   for (let i = 0; i < w.n; i++) { if (w.team[i] !== -1) continue; if (Z && (w.x[i] - Z.cx) ** 2 + (w.y[i] - Z.cy) ** 2 > zl) continue; const d = (w.x[i] - p.x) ** 2 + (w.y[i] - p.y) ** 2; if (d < bd) { bd = d; bx = w.x[i]; by = w.y[i]; } }
-  // a special person close by is worth a detour if the crowd lacks that kind, as the on-screen arrow suggests
-  let sd = 450; for (const i of w.specials || []) { if (w.team[i] !== -1 || p.has[w.kind[i]]) continue; const q = Math.hypot(w.x[i] - p.x, w.y[i] - p.y); if (q < sd) { sd = q; bd = q * q; bx = w.x[i]; by = w.y[i]; } }
   const d = Math.sqrt(bd) || 1; let dx = (bx - p.x) / d + fx, dy = (by - p.y) / d + fy; const m = Math.hypot(dx, dy) || 1;
   return { dx: dx / m, dy: dy / m, chant: w.contact[0] >= 0 && p.chantCd <= 0 };
 }
