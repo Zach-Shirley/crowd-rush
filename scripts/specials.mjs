@@ -33,5 +33,11 @@ check('busker: wanderers walk over', () => {
     for (let f = 0; f < 150; f++) step(w, DT, still); return p.stats.recruits; };
   const a = near(false), b = near(true); console.log(`   recruited ${a} without, ${b} with, standing still`); assert.ok(b > a + 2);
 });
+check('all four start a parade: wanderers run in, nobody is lost, then the four go home', () => {
+  const w = createWorld({ seed: 6 }), p = w.leaders[0]; for (const L of w.leaders) { L.grace = 1e9; if (L.id) { L.alive = false; L.respawn = 1e9; } }
+  for (let k = 1; k <= 3; k++) give(w, k, 0); step(w, DT, still); assert.equal(p.paradeT, 0); give(w, 4, 0); step(w, DT, still); assert.ok(p.paradeT > 9);
+  let c = 0; for (let i = 0; i < w.n && c < 12; i++) if (!w.kind[i] && w.team[i] === -1) { w.x[i] = p.x + Math.cos(c) * 200; w.y[i] = p.y + Math.sin(c) * 200; c++; }
+  for (let f = 0; f < 11 * 60; f++) step(w, DT, still); console.log(`   ${p.stats.recruits} joined a parade that stood still`); assert.ok(p.stats.recruits >= 6); assert.equal(p.paradeT, 0); assert.equal(p.stats.parades, 1); assert.ok(p.has.every(v => v === 0));
+});
 check('winning one over moves the power with them', () => { const w = createWorld({ seed: 9, autoPlayer: true }); while (!w.over) { step(w, DT, null); for (let k = 1; k < 5; k++) assert.equal(w.leaders.reduce((a, L) => a + L.has[k], 0), w.specials.filter(i => w.kind[i] === k && w.team[i] >= 0).length, `kind ${k} at ${w.t}`); } const moved = w.leaders.reduce((a, L) => a + (L.stats.specials || 0), 0); console.log(`   changed crowds ${moved} times in a round`); assert.ok(moved > 12); });
 console.log(`${n} passed`);

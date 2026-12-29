@@ -25,6 +25,8 @@ export const SPECIALS = [null,
   { id: 'busker', icon: '🎸', name: 'Busker', what: 'wanderers nearby walk over to you', color: '#ff9ff0' },
 ];
 export const EACH_SPECIAL = 3, BUSK_R = 130;
+// Hold all four kinds at once and your crowd parades: everyone near runs to you and nobody can be won from you. Then one of each goes home.
+export const PARADE_T = 10, PARADE_R = 300;
 // The leader must not run away with the round: a bouncer only holds the line against a bigger crowd, and the bigger the crowd the less a skater helps.
 const DRUM_CD = 0.6, SKATE = 0.12, GUARD = 0.5, LOYAL = 0.3; // LOYAL: special people are harder to win over than the rest
 const has = (L, k) => L.has[k] > 0;
@@ -215,7 +217,7 @@ function pickSpecials(w) {
 
 function makeLeader(w, id, name, color, isPlayer) {
   const r = w.rng, sk = w.cfg.skill;
-  return { id, name, color, isPlayer, side: 0, x: 0, y: 0, vx: 0, vy: 0, alive: true, count: 0, has: [0, 0, 0, 0, 0], rad: 6, chantT: 0, chantCd: 0, chantMax: CHANT_CD,
+  return { id, name, color, isPlayer, side: 0, x: 0, y: 0, vx: 0, vy: 0, alive: true, count: 0, has: [0, 0, 0, 0, 0], rad: 6, chantT: 0, chantCd: 0, chantMax: CHANT_CD, paradeT: 0,
     grace: 3, trail: new Float32Array(TR * 2), tseq: 0, ltx: 0, lty: 0, respawn: 0, face: 0,
     ai: { t: r() * 0.3, tx: 0, ty: 0, mode: 'gather', skill: Math.max(0.15, sk - r() * 0.3), brave: 0.8 + r() * 0.5, side: r() < 0.5 ? 1 : -1, plaza: -1, ti: -1 },
     stats: newStats() };
@@ -250,7 +252,7 @@ function placeLeader(w, L) {
     if (md > bestD) { bestD = md; best = [x, y]; }
   }
   L.x = best[0]; L.y = best[1]; L.ltx = L.x; L.lty = L.y; L.vx = L.vy = 0; L.alive = true; L.count = 0; L.grace = 3;
-  L.chantT = 0; L.chantCd = 0; L.tseq = 0; L.ai.tx = L.x; L.ai.ty = L.y;
+  L.chantT = 0; L.chantCd = 0; L.paradeT = 0; L.tseq = 0; L.ai.tx = L.x; L.ai.ty = L.y;
 }
 // neutrals arrive in small groups: more fun to sweep than a uniform sprinkle
 function spawnClump(w, k) {
@@ -302,6 +304,8 @@ export function step(w, dt, input) {
   for (const L of L0) { L.count = 0; L.has.fill(0); }
   for (const i of w.specials) if (w.team[i] >= 0) L0[w.team[i]].has[w.kind[i]]++;
   const busk = w.specials.filter(i => w.kind[i] === 4 && w.team[i] >= 0);
+  for (const L of L0) stepParade(w, L, dt);
+  const parades = L0.filter(L => L.alive && L.paradeT > 0);
   let neutrals = 0;
   for (let i = 0; i < w.n; i++) { const t = w.team[i]; if (t >= 0) L0[t].count++; else neutrals++; }
   w.neutrals = neutrals;
@@ -353,6 +357,10 @@ export function step(w, dt, input) {
       if (vx[i] === 0 && vy[i] === 0) { vx[i] = (w.rng() - 0.5) * 10; vy[i] = (w.rng() - 0.5) * 10; }
       if (isleMap && seaAhead(w, x[i] + vx[i] * 3, y[i] + vy[i] * 3)) { // Isle: turn back inland instead of lining the shore
         const cx = ISLE_C - x[i], cy = ISLE_C - y[i], cd = Math.hypot(cx, cy) + 1e-6; vx[i] = cx / cd * sp; vy[i] = cy / cd * sp;
+      }
+      for (const L of parades) { // everyone wants to join a parade
+        const bx = L.x - x[i], by = L.y - y[i], bd = bx * bx + by * by;
+        if (bd < PARADE_R * PARADE_R && bd > 1) { const q = 150 / Math.sqrt(bd); vx[i] = bx * q; vy[i] = by * q; break; }
       }
       for (const b of busk) { // a busker draws a small audience
         const bx = x[b] - x[i], by = y[b] - y[i], bd = bx * bx + by * by;
@@ -422,8 +430,8 @@ export function step(w, dt, input) {
     // tug of war
     const a = effs[ti], b = effs[tj];
     w.contact[ti] = tj; w.contact[tj] = ti; w.contactN[ti]++; w.contactN[tj]++;
-    if (a > b) { if (cool[j] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (a - b) / (a + b))) * (has(L0[tj], 3) && L0[tj].count < L0[ti].count ? GUARD : 1) * (w.kind[j] ? LOYAL : 1) * dt) convert(w, j, ti, tj); }
-    else if (b > a) { if (cool[i] <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (b - a) / (a + b))) * (has(L0[ti], 3) && L0[ti].count < L0[tj].count ? GUARD : 1) * (w.kind[i] ? LOYAL : 1) * dt) convert(w, i, tj, ti); }
+    if (a > b) { if (cool[j] <= 0 && L0[tj].paradeT <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (a - b) / (a + b))) * (has(L0[tj], 3) && L0[tj].count < L0[ti].count ? GUARD : 1) * (w.kind[j] ? LOYAL : 1) * dt) convert(w, j, ti, tj); }
+    else if (b > a) { if (cool[i] <= 0 && L0[ti].paradeT <= 0 && rng() < (0.35 + 5 * Math.min(0.3, (b - a) / (a + b))) * (has(L0[ti], 3) && L0[ti].count < L0[tj].count ? GUARD : 1) * (w.kind[i] ? LOYAL : 1) * dt) convert(w, i, tj, ti); }
   };
   for (let cy = 0; cy < GW; cy++) for (let cx = 0; cx < GW; cx++) {
     const c = cy * GW + cx, s0 = cs[c], s1 = cs[c + 1];
@@ -520,6 +528,14 @@ function recruit(w, i, t) {
   const L = w.leaders[t]; L.stats.recruits++; L.count++;
   if (t === 0) w.events.push({ type: 'recruit', x: w.x[i], y: w.y[i] });
   if (w.kind[i]) joined(w, i, t, -1);
+}
+function stepParade(w, L, dt) {
+  if (L.paradeT > 0) {
+    if ((L.paradeT -= dt) > 0 && L.alive) return;
+    L.paradeT = 0;
+    for (let k = 1; k < SPECIALS.length; k++) { const i = w.specials.find(i => w.kind[i] === k && w.team[i] === L.id); if (i === undefined) continue; w.team[i] = -1; w.tseq[i] = L.id; w.cool[i] = 6; L.has[k]--; }
+    w.events.push({ type: 'paradeEnd', team: L.id });
+  } else if (L.alive && L.has[1] && L.has[2] && L.has[3] && L.has[4]) { L.paradeT = L.isPlayer ? PARADE_T : PARADE_T * 0.6; L.stats.parades = (L.stats.parades || 0) + 1; w.events.push({ type: 'parade', team: L.id, x: L.x, y: L.y }); }
 }
 function joined(w, i, to, from) {
   const L = w.leaders[to]; L.has[w.kind[i]]++; if (from >= 0) w.leaders[from].has[w.kind[i]]--;

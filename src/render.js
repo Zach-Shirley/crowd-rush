@@ -1,5 +1,5 @@
 // Canvas renderer: city, hundreds of tiny people batched by colour, leaders, effects.
-import { MAP, BLOCK, PR, CHANT_T, SPECIALS, inLight } from './sim.js';
+import { MAP, BLOCK, PR, CHANT_T, SPECIALS, PARADE_R, inLight } from './sim.js';
 
 const ROOFS = [['#4a3f5c', '#3a3049'], ['#3d5160', '#2f3f4b'], ['#5c4a3f', '#483930'], ['#3f5a4c', '#30463b'], ['#5a3f4e', '#47313d'], ['#4c4c5e', '#3a3a49']];
 const NEUTRAL = '#d8d2c4';
@@ -233,6 +233,10 @@ export function render(R, w, view, dt) {
   // leaders
   for (const ld of L) {
     if (!ld.alive || ld.x < x0 - 40 || ld.x > x1 + 40 || ld.y < y0 - 40 || ld.y > y1 + 40) continue;
+    if (ld.paradeT > 0) { // parade: streamers circling, a gold ring as far as the pull reaches
+      const n = 26; ctx.strokeStyle = '#ffd84a'; ctx.globalAlpha = 0.35; ctx.lineWidth = 3; ctx.setLineDash([14, 12]); ctx.lineDashOffset = -t * 40; ctx.beginPath(); ctx.arc(ld.x, ld.y, PARADE_R, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      for (let i = 0; i < n; i++) { const a = i / n * 6.283 + t * 0.9, r = ld.rad + 26 + Math.sin(t * 4 + i * 1.7) * 10; ctx.save(); ctx.translate(ld.x + Math.cos(a) * r, ld.y + Math.sin(a) * r); ctx.rotate(a * 3 + t * 5); ctx.fillStyle = SPECIALS[1 + i % 4].color; ctx.fillRect(-4, -2, 8, 4); ctx.restore(); }
+    }
     if (ld.chantT > 0) {
       const ph = 1 - ld.chantT / CHANT_T;
       for (let k = 0; k < 3; k++) {
