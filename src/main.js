@@ -242,7 +242,7 @@ function coach() {
       el.textContent = `🏮 LAST LIGHT ${Math.ceil(ROUND - w.t)} s · ${mine ? 'you hold the plaza: +4/s!' : `plaza pays 4×, ${who}`}`; el.classList.remove('hidden'); return; }
     if (me.alive && !inLight(w, me.x, me.y)) { el.textContent = 'You are in the dark: your followers are going home. Get back into the light!'; el.classList.remove('hidden'); return; }
   }
-  if (drainT > 0) { drainT -= 0.15; el.textContent = me.count < 5 ? 'A bigger crowd won your people over. Keep away from big crowds and regrow from white wanderers.' : 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }
+  if (drainT > 0) { drainT -= 0.15; el.textContent = me.count < 5 ? 'A bigger crowd won your people over. Keep away from big crowds and regrow from people without a cap.' : 'You are losing people! A bigger crowd is touching yours: move away or CHANT.'; el.classList.remove('hidden'); return; }
   if (chantTipT > 0) { chantTipT -= 0.15; el.textContent = matchMedia('(pointer: coarse)').matches ? 'Crowds are clashing! Tap CHANT: for 3 s your crowd counts 1.5× in the tug.' : 'Crowds are clashing! Press Space to CHANT: for 3 s your crowd counts 1.5× in the tug.'; el.classList.remove('hidden'); return; }
   if (!chantTipDone && !w.zone && S.rounds < 3 && me.alive && me.count >= 4 && me.chantCd <= 0 && w.leaders.some(L => L.alive && L !== me && L.side !== me.side && L.count >= 4 && Math.hypot(L.x - me.x, L.y - me.y) < me.rad + L.rad + 20)) { chantTipDone = true; chantTipT = 4.5; }
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
