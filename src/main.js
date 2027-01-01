@@ -37,7 +37,8 @@ function startRound(isDaily = !!daily) {
   window.__crowd.w = w;
 }
 function endRound() {
-  state = 'over'; overAt = performance.now(); danger = null; R.danger = null; $('coach').classList.remove('warn');
+  state = 'over'; overAt = performance.now(); $('toasts').innerHTML = ''; // old pop-ups must not cover the results
+  danger = null; R.danger = null; $('coach').classList.remove('warn');
   const st = standings(w), me = w.leaders[0], ts = teamStandings(w);
   const rank = ts ? ts.findIndex(e => e.isMine) + 1 : st.findIndex(e => e.isPlayer) + 1;
   const final = me.alive ? me.count : 0;
@@ -67,7 +68,7 @@ function endRound() {
   }
   if (newBest) $('resBig').insertAdjacentHTML('beforeend', `<div class="newBest">🏆 New best${ts ? ' (you brought)' : ''}: ${final}, was ${prevBest}</div>`);
   const s = me.stats;
-  $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited (white)', s.recruits], ['Won from rivals', s.converts], ['Lost to rivals', s.lost],
+  $('resStats').innerHTML = [['Peak crowd', s.peak], ['Recruited', s.recruits], ['Won from rivals', s.converts], ['Lost to rivals', s.lost],
     ['Rivals you absorbed', s.captures], ['Plaza time', Math.round(s.plazaT) + 's'], ['You were absorbed', s.absorbed], ...(w.zone ? [['Went home in the dark', s.dark || 0], ['Drifted off (big crowd)', s.shed || 0]] : []), ['Best final', S.best[bk] || 0]]
     .map(([a, b]) => `<div${newBest && a === 'Best final' ? ' class="hl"' : ''}><span>${a}</span><b>${b}</b></div>`).join('');
   $('resDaily').classList.toggle('hidden', !dr);
@@ -248,7 +249,7 @@ function coach() {
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
-  if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into people without a cap to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into white people to recruit them.';
+  if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into people without a cap to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into people without a cap to recruit them.';
   else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
   else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
   else if (t < 58) msg = w.map === 'river' ? 'Hold a PLAZA (dashed square) for free followers. The river can only be crossed on the three bridges.' : w.map === 'festival' ? 'Hold a TENT or the MAIN STAGE (dashed squares) for free followers. The stage pays double.' : 'Hold a PLAZA (dashed square) to get a free follower every second.';
