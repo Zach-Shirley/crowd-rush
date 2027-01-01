@@ -1,6 +1,6 @@
 # Crowd Rush.io
 
-A browser .io game about growing a crowd. You are one person running through a city: bump into wanderers to recruit them, and they flock behind you. Where two crowds touch, the bigger one wins people over at the edge, so clashes are a tug of war. Bot crowds hunt and flee. Biggest crowd when the 2:30 clock runs out wins.
+A browser .io game about growing a crowd. You are one person running through a city: bump into wanderers to recruit them, and they flock behind you. Where two crowds touch, the bigger one wins people over at the edge, so clashes are a tug of war. Bot crowds hunt and flee. Biggest crowd when the 2:30 clock runs out wins. Everyone is a small walking person: followers wear your colour and a cap, wanderers don't. You start, and rejoin, next to two groups of people and can't be absorbed for the first 8 seconds.
 
 **Play:** https://zach-shirley.github.io/crowd-rush/
 

@@ -179,6 +179,7 @@ export function createWorld(opts = {}) {
   w.contactN = new Int16Array(w.leaders.length);
   for (const pl of w.plazas) pl.counts = new Int16Array(w.leaders.length);
   for (const L of w.leaders) placeLeader(w, L);
+  if (!p.auto) welcome(w, p);
   while (w.n < cfg.neutral) spawnClump(w, 3 + ((rng() * 7) | 0));
   return w;
 }
@@ -222,6 +223,16 @@ function placeLeader(w, L) {
   L.x = best[0]; L.y = best[1]; L.ltx = L.x; L.lty = L.y; L.vx = L.vy = 0; L.alive = true; L.count = 0; L.grace = 3;
   L.chantT = 0; L.chantCd = 0; L.tseq = 0; L.ai.tx = L.x; L.ai.ty = L.y;
 }
+// A new or returning player starts next to people to recruit, and can't be absorbed for the first few seconds
+export const WELCOME_GRACE = 8;
+function welcome(w, L) {
+  L.grace = WELCOME_GRACE;
+  for (let k = 0, left = 2; k < 40 && left > 0; k++) {
+    const a = w.rng() * 6.283, d = 70 + w.rng() * 90, x = L.x + Math.cos(a) * d, y = L.y + Math.sin(a) * d;
+    if (blockedPad(w, x, y, 14) || !clearLine(w, L.x, L.y, x, y)) continue;
+    left--; for (let j = 0; j < 7; j++) { const b = j * 0.9, r = 5 + j * 2.2, px = x + Math.cos(b) * r, py = y + Math.sin(b) * r, bad = blockedPad(w, px, py, 4); addPerson(w, bad ? x : px, bad ? y : py, -1); }
+  }
+}
 // neutrals arrive in small groups: more fun to sweep than a uniform sprinkle
 function spawnClump(w, k) {
   const [cx, cy] = freePoint(w, 14);
@@ -245,7 +256,7 @@ export function chant(w, L) {
 }
 
 export function respawnPlayer(w) {
-  const p = w.leaders[0]; placeLeader(w, p); w.playerDead = false; w.captor = null;
+  const p = w.leaders[0]; placeLeader(w, p); welcome(w, p); w.playerDead = false; w.captor = null;
 }
 
 export function standings(w) {

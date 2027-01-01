@@ -1,9 +1,49 @@
 // Canvas renderer: city, hundreds of tiny people batched by colour, leaders, effects.
-import { MAP, BLOCK, PR, CHANT_T } from './sim.js';
+import { MAP, BLOCK, CHANT_T } from './sim.js';
 
 const ROOFS = [['#4a3f5c', '#3a3049'], ['#3d5160', '#2f3f4b'], ['#5c4a3f', '#483930'], ['#3f5a4c', '#30463b'], ['#5a3f4e', '#47313d'], ['#4c4c5e', '#3a3a49']];
 const NEUTRAL = '#d8d2c4';
 const AWN = [['#d8324a', '#f2efe6'], ['#2f7fd8', '#f2efe6'], ['#f0a020', '#fff3d6'], ['#2fa86a', '#f2efe6'], ['#8a4fd8', '#f5ecff'], ['#e8506f', '#ffd6e0']];
+
+// ---------- little people ----------
+// Every person is a small figure stamped from one sheet: a row per clothing colour, a column per look and step.
+// Followers wear their crowd's colour and a cap to match; wanderers are pale and bareheaded.
+const PW = 12, PH = 19, PS = 3.4, FEET = 16.5, LOOKS = 4, STEPS = 3, SHEET_ROWS = 60;
+const SKIN = ['#f3cfa8', '#c98d5e', '#8a5a3a', '#e6b184'], HAIR = ['#4a3222', '#1d1a22', '#2a1c16', '#b9843c'];
+const sheet = { cv: null, rows: new Map() };
+function paintPerson(c, color, look, stepNo, cap) {
+  const cx = PW / 2, sw = stepNo === 1 ? 1.5 : stepNo === 2 ? -1.5 : 0;
+  c.fillStyle = 'rgba(0,0,0,0.32)'; c.beginPath(); c.ellipse(cx + 0.8, FEET + 0.4, 4, 1.7, 0, 0, 6.283); c.fill();
+  c.strokeStyle = '#23202e'; c.lineWidth = 1.9; c.lineCap = 'round'; c.beginPath();
+  c.moveTo(cx - 1.3, 12); c.lineTo(cx - 1.3 - sw * 0.4, FEET - 0.6 - Math.max(0, sw)); c.moveTo(cx + 1.3, 12); c.lineTo(cx + 1.3 + sw * 0.4, FEET - 0.6 + Math.min(0, sw)); c.stroke();
+  const body = () => { c.beginPath(); c.moveTo(cx - 3.3, 13); c.lineTo(cx - 3.3, 9.6); c.quadraticCurveTo(cx - 3.2, 7.2, cx, 7.2); c.quadraticCurveTo(cx + 3.2, 7.2, cx + 3.3, 9.6); c.lineTo(cx + 3.3, 13); c.closePath(); };
+  c.lineWidth = 1.2; c.strokeStyle = 'rgba(15,12,24,0.55)'; body(); c.stroke(); c.fillStyle = color; body(); c.fill();
+  c.strokeStyle = color; c.lineWidth = 1.7; c.beginPath(); c.moveTo(cx - 3.5, 9.4); c.lineTo(cx - 4.3, 11.8 - sw * 0.7); c.moveTo(cx + 3.5, 9.4); c.lineTo(cx + 4.3, 11.8 + sw * 0.7); c.stroke();
+  c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(cx - 3.3, 11.2, 6.6, 1.8);
+  c.fillStyle = 'rgba(15,12,24,0.5)'; c.beginPath(); c.arc(cx, 4.7, 3.5, 0, 6.283); c.fill();
+  c.fillStyle = SKIN[look]; c.beginPath(); c.arc(cx, 4.7, 3, 0, 6.283); c.fill();
+  c.fillStyle = cap ? color : HAIR[look]; c.beginPath(); c.arc(cx, 4.3, 3.1, Math.PI, 0); c.closePath(); c.fill();
+  if (cap) { c.fillRect(cx - 3.9, 3.7, 7.8, 1.1); c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.arc(cx - 1, 2.6, 0.9, 0, 6.283); c.fill(); }
+  c.fillStyle = '#1d1a22'; c.fillRect(cx - 1.5, 5, 0.9, 1.1); c.fillRect(cx + 0.6, 5, 0.9, 1.1);
+}
+function sheetRow(color, cap) {
+  let r = sheet.rows.get(color); if (r !== undefined) return r;
+  if (!sheet.cv) { sheet.cv = document.createElement('canvas'); sheet.cv.width = Math.ceil(PW * PS) * LOOKS * STEPS; sheet.cv.height = Math.ceil(PH * PS) * SHEET_ROWS; }
+  const c = sheet.cv.getContext('2d'), sw = Math.ceil(PW * PS), shh = Math.ceil(PH * PS);
+  if (sheet.rows.size >= SHEET_ROWS) { sheet.rows.clear(); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, sheet.cv.width, sheet.cv.height); }
+  r = sheet.rows.size; sheet.rows.set(color, r);
+  for (let k = 0; k < LOOKS * STEPS; k++) { c.setTransform(PS, 0, 0, PS, k * sw, r * shh); paintPerson(c, color, (k / STEPS) | 0, k % STEPS, cap); }
+  return r;
+}
+/** Stamps one person whose feet stand just below (x, y). */
+function stamp(ctx, row, look, stepNo, x, y, k) {
+  const sw = Math.ceil(PW * PS), shh = Math.ceil(PH * PS);
+  ctx.drawImage(sheet.cv, (look * STEPS + stepNo) * sw, row * shh, sw, shh, x - PW / 2 * k, y + 5 - FEET * k, PW * k, PH * k);
+}
+export function drawPerson(ctx, color, look, stepNo, x, y, k = 1) { const r = sheetRow(color, true); stamp(ctx, r, look, stepNo, x, y, k); }
+export const LEADER_K = 1.65, LEADER_HEAD = 5 - (FEET - 4.7) * LEADER_K; // a leader's size, and where the head is above the spot it stands on
+// a rainbow crowd changes colour all the time: 24 steps are enough and keep the sheet small
+const sheetColor = (c) => c.endsWith(' 85% 60%)') ? `hsl(${Math.round(parseInt(c.slice(4)) / 15) * 15 % 360} 85% 60%)` : c;
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -26,7 +66,7 @@ export function render(R, w, view, dt) {
   const { ctx, cam } = R;
   const me = view.focus;
   // camera: zoom out as the crowd grows
-  const halfView = Math.min(950, 300 + Math.sqrt(me.count) * 13);
+  const halfView = Math.min(950, 205 + Math.sqrt(me.count) * 13.5);
   const targetZ = Math.min(R.cw, R.ch) / (2 * halfView);
   cam.z += (targetZ - cam.z) * Math.min(1, dt * 2.5);
   cam.x += (me.x - cam.x) * Math.min(1, dt * 8); cam.y += (me.y - cam.y) * Math.min(1, dt * 8);
@@ -190,35 +230,23 @@ export function render(R, w, view, dt) {
   // Curfew darkness goes under the people so every crowd stays readable in the dark
   if (w.zone) drawCurfew(ctx, w, t, x0, y0, x1, y1);
 
-  // people, bucketed by team (one path per colour)
-  const L = w.leaders, nt = L.length + 1;
-  if (!R.buckets || R.buckets.length < w.n) R.buckets = new Int32Array(Math.max(4096, w.n * 2));
-  if (!R.bucketN || R.bucketN.length !== nt + 1) R.bucketN = new Int32Array(nt + 1);
-  const bn = R.bucketN; bn.fill(0);
-  const vis = R._vis || (R._vis = new Int32Array(4096)); let nv = 0;
-  for (let i = 0; i < w.n; i++) { const px = w.x[i], py = w.y[i]; if (px < x0 || px > x1 || py < y0 || py > y1) continue; if (nv < vis.length) vis[nv++] = i; bn[w.team[i] + 2]++; }
-  for (let k = 0; k < nt; k++) bn[k + 1] += bn[k];
-  const pos = R._pos || (R._pos = new Int32Array(64)); for (let k = 0; k <= nt; k++) pos[k] = bn[k];
-  const bk = R.buckets;
-  for (let a = 0; a < nv; a++) { const i = vis[a]; bk[pos[w.team[i] + 1]++] = i; }
-  const bob = R._bob || (R._bob = new Float32Array(4096));
-  const sh = 1.6;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath();
-  for (let a = 0; a < nv; a++) { const i = bk[a]; ctx.moveTo(w.x[i] + PR + sh, w.y[i] + sh); ctx.arc(w.x[i] + sh, w.y[i] + sh, PR, 0, 6.283); }
-  ctx.fill();
-  for (let k = 0; k < nt; k++) {
-    const s0 = bn[k], s1 = bn[k + 1]; if (s0 === s1) continue;
-    ctx.fillStyle = k === 0 ? NEUTRAL : L[k - 1].color; ctx.beginPath();
-    for (let a = s0; a < s1; a++) {
-      const i = bk[a]; const mv = Math.abs(w.vx[i]) + Math.abs(w.vy[i]);
-      const by = mv > 20 ? Math.sin(t * 14 + i) * 0.7 : 0;
-      ctx.moveTo(w.x[i] + PR, w.y[i] + by); ctx.arc(w.x[i], w.y[i] + by, PR, 0, 6.283);
-    }
-    ctx.fill();
+  // people, far to near so the ones in front cover the ones behind
+  const L = w.leaders;
+  const vis = R._vis || (R._vis = new Int32Array(4096)), ord = R._ord || (R._ord = new Int32Array(4096)), ROWS = 512, rowN = R._rowN || (R._rowN = new Int32Array(ROWS + 1));
+  const colRow = R._colRow || (R._colRow = []); colRow.length = 0;
+  sheetRow(NEUTRAL, false); for (const ld of L) if (ld.alive || ld.count) sheetRow(sheetColor(ld.color), true);
+  colRow[0] = sheetRow(NEUTRAL, false); for (const ld of L) colRow[ld.id + 1] = sheet.rows.get(sheetColor(ld.color)) ?? colRow[0]; // looked up last: making a row can clear the sheet
+  rowN.fill(0); const rk = ROWS / (y1 - y0 + 1);
+  let nv = 0;
+  for (let i = 0; i < w.n; i++) { const px = w.x[i], py = w.y[i]; if (px < x0 || px > x1 || py < y0 || py > y1 || nv >= vis.length) continue; vis[nv++] = i; rowN[(((py - y0) * rk) | 0) + 1]++; }
+  for (let k = 0; k < ROWS; k++) rowN[k + 1] += rowN[k];
+  for (let a = 0; a < nv; a++) { const i = vis[a]; ord[rowN[((w.y[i] - y0) * rk) | 0]++] = i; }
+  for (let a = 0; a < nv; a++) {
+    const i = ord[a], tm = w.team[i], sp = Math.abs(w.vx[i]) + Math.abs(w.vy[i]);
+    const ph = sp > 6 ? ((t * (sp > 40 ? 9 : 4) + i * 0.37) | 0) & 3 : 0, stepNo = ph === 1 ? 1 : ph === 3 ? 2 : 0;
+    const hop = tm >= 0 && w.cool[i] > 0 ? Math.sin(Math.min(1, w.cool[i] / 0.3) * Math.PI) * 6 : 0; // a hop on joining a crowd
+    stamp(ctx, colRow[tm + 1], i & 3, stepNo, w.x[i], w.y[i] - hop - (ph & 1 ? 0.6 : 0), 1.12);
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.beginPath();
-  for (let a = 0; a < nv; a++) { const i = bk[a]; ctx.moveTo(w.x[i] - 0.9 + 1.5, w.y[i] - 1.2); ctx.arc(w.x[i] - 0.9, w.y[i] - 1.2, 1.5, 0, 6.283); }
-  ctx.fill();
 
   // leaders
   for (const ld of L) {
@@ -237,14 +265,13 @@ export function render(R, w, view, dt) {
       ctx.fillStyle = '#ff4646'; ctx.beginPath(); const ax = ld.x + Math.cos(ang) * (rr + 6), ay = ld.y + Math.sin(ang) * (rr + 6);
       ctx.moveTo(ax + Math.cos(ang) * 9, ay + Math.sin(ang) * 9); ctx.lineTo(ax + Math.cos(ang + 2.4) * 7, ay + Math.sin(ang + 2.4) * 7); ctx.lineTo(ax + Math.cos(ang - 2.4) * 7, ay + Math.sin(ang - 2.4) * 7); ctx.fill();
     }
-    const blink = ld.grace > 0 && Math.floor(t * 8) % 2 === 0;
+    const blink = ld.grace > 0 && ld.grace < 3 && Math.floor(t * 8) % 2 === 0;
     ctx.globalAlpha = blink ? 0.45 : 1;
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(ld.x + 2, ld.y + 3, 7.5, 0, 6.283); ctx.fill();
-    ctx.fillStyle = ld.color; ctx.beginPath(); ctx.arc(ld.x, ld.y, 7.5, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-    // little face direction dot
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ld.x + Math.cos(ld.face) * 3.6, ld.y + Math.sin(ld.face) * 3.6, 1.8, 0, 6.283); ctx.fill();
-    drawHat(ctx, ld.isPlayer ? ld.hat : botHat(ld), ld.x, ld.y, t);
+    const run = Math.abs(ld.vx) + Math.abs(ld.vy) > 20, ph = run ? ((t * 10 + ld.id) | 0) & 3 : 0;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(ld.x, ld.y + 5, 9.5, 4.4, 0, 0, 6.283); ctx.stroke(); // a white ring at the feet marks every leader
+    const bodyC = sheetColor(ld.color); sheetRow(bodyC, true);
+    stamp(ctx, sheet.rows.get(bodyC), ld.id & 3, ph === 1 ? 1 : ph === 3 ? 2 : 0, ld.x, ld.y, LEADER_K);
+    drawHat(ctx, ld.isPlayer ? ld.hat : botHat(ld), ld.x, ld.y + LEADER_HEAD + 1.5, t);
     ctx.globalAlpha = 1;
   }
 
@@ -275,10 +302,10 @@ export function render(R, w, view, dt) {
   const placed = (R._tagRects || (R._tagRects = [])); placed.length = 0;
   const hitsTag = (x, y, wd, h) => placed.some(a => x < a[2] && x + wd > a[0] && y < a[3] && y + h > a[1]);
   for (const ld of order) {
-    const sx = (ld.x - cam.x) * cam.z + R.cw / 2, ly = (ld.y - cam.y) * cam.z + R.ch / 2, off = Math.max(16, 14 * cam.z);
+    const sx = (ld.x - cam.x) * cam.z + R.cw / 2, ly = (ld.y - cam.y) * cam.z + R.ch / 2, off = Math.max(16, 14 * cam.z), up = Math.max(18, (ld.isPlayer && ld.hat !== 'none' ? 34 : 24) * cam.z);
     const label = `${ld.name} ${ld.count}`, tw = ctx.measureText(label).width + 10;
     // keep tags out from under the HUD (buttons, leaderboard, minimap): flip below the leader, else skip
-    let sy = ly - off - 6;
+    let sy = ly - up - 4;
     const bad = (yy) => hitsHud(R, sx - tw / 2, yy - 12, tw, 19) || hitsTag(sx - tw / 2, yy - 12, tw, 17);
     if (bad(sy)) { sy = ly + off + 16; if (bad(sy)) continue; }
     placed.push([sx - tw / 2, sy - 12, sx + tw / 2, sy + 5]);

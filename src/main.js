@@ -1,5 +1,5 @@
 import { createWorld, step, standings, teamStandings, respawnPlayer, chant, inLight, ROUND, DIFFS, CHANT_CD, CHANT_T, NTEAMS, ZONE_T0 } from './sim.js';
-import { createRenderer, render, renderMinimap, addFx, drawHat } from './render.js';
+import { createRenderer, render, renderMinimap, addFx, drawHat, drawPerson, LEADER_K, LEADER_HEAD } from './render.js';
 import * as M from './meta.js';
 import { sfx, unlock, setMuted } from './audio.js';
 
@@ -248,7 +248,7 @@ function coach() {
   if (shedHintT > 0) { shedHintT -= 0.15; el.textContent = 'Big crowd! Stragglers at the back start drifting away. Keep moving and keep recruiting.'; el.classList.remove('hidden'); return; }
   if (S.rounds >= 2) { el.classList.add('hidden'); return; }
   const touch = matchMedia('(pointer: coarse)').matches;
-  if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into white people to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into white people to recruit them.';
+  if (t < 7 && me.count < 6) msg = touch ? 'Drag anywhere to run. Bump into people without a cap to recruit them.' : 'Point with the mouse (or WASD) to run. Bump into white people to recruit them.';
   else if (t < 22 && me.count < 40) msg = 'Your followers recruit on touch too. Sweep through groups!';
   else if (t < 34) msg = 'Bigger crowds win people over where crowds touch. Steer clear of bigger colours.';
   else if (t < 58) msg = w.map === 'river' ? 'Hold a PLAZA (dashed square) for free followers. The river can only be crossed on the three bridges.' : w.map === 'festival' ? 'Hold a TENT or the MAIN STAGE (dashed squares) for free followers. The stage pays double.' : 'Hold a PLAZA (dashed square) to get a free follower every second.';
@@ -433,9 +433,10 @@ function drawPreview(cv, W, H) {
   const dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr;
   const c = cv.getContext('2d'); c.setTransform(dpr * 2, 0, 0, dpr * 2, 0, 0);
   const col = myColor().c, cx = W / 4, cy = H / 4 + 4;
-  for (let k = 0; k < 16; k++) { const a = k * 2.4, r = 9 + (k % 4) * 4.2; c.fillStyle = col; c.beginPath(); c.arc(cx + Math.cos(a) * r * 1.6, cy + Math.sin(a) * r * 0.7, 3.6, 0, 7); c.fill(); }
-  c.fillStyle = col; c.beginPath(); c.arc(cx, cy, 7.5, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
-  drawHat(c, S.hat, cx, cy, 0);
+  const spots = Array.from({ length: 16 }, (_, k) => { const a = k * 2.4, r = 9 + (k % 4) * 4.2; return [cx + Math.cos(a) * r * 1.6, cy + 5 + Math.sin(a) * r * 0.55, k & 3]; }).sort((a, b) => a[1] - b[1]);
+  for (const [x, y, look] of spots) drawPerson(c, col, look, 0, x, y);
+  drawPerson(c, col, 0, 0, cx, cy + 9, LEADER_K);
+  drawHat(c, S.hat, cx, cy + 9 + LEADER_HEAD + 1.5, 0);
 }
 
 // menu background: a calm attract-mode city

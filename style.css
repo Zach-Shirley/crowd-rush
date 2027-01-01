@@ -133,3 +133,5 @@ button.small { font-size: 13px; padding: 7px; background: transparent; opacity: 
 .nameWrap #nameIn { flex: 1; min-width: 0; padding-right: 46px; padding-left: 46px; }
 #nameCount { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 11px; opacity: .55; pointer-events: none; font-variant-numeric: tabular-nums; }
 #nameCount.full { color: #ffc93c; opacity: 1; }
+/* a phone held sideways: keep tips below the player, between the map and the chant button */
+@media (max-height: 500px) { #coach { bottom: calc(10px + env(safe-area-inset-bottom)); font-size: 13px; padding: 7px 12px; max-width: min(56vw, 420px); } }
